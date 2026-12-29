@@ -1,4 +1,4 @@
-name: Fork Test Electron Build (Linux x64)
+name: Fork Test Electron Build (macOS arm64)
 
 on:
   workflow_dispatch:
@@ -12,24 +12,19 @@ permissions:
   contents: read
 
 jobs:
-  build-linux-x64:
-    runs-on: ubuntu-24.04
+  build-macos-arm64:
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       NODE_OPTIONS: --max-old-space-size=4096
-      ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: Install Linux build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -41,42 +36,79 @@ jobs:
         with:
           node-version-file: package.json
 
-      - name: Use external node-gyp
+      - name: Locate caches
+        id: cache-paths
         run: |
-          npm install -g node-gyp@11.5.0
-          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+          echo "ORCA_NODE_RUNTIME_CACHE_DIR=$HOME/Library/Caches/orca-node-runtime" >> "$GITHUB_ENV"
+          echo "pnpm_store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+          node -p "const d = require('./package.json').devDependencies; 'eb_versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.cache-paths.outputs.pnpm_store }}
+          key: pnpm-mac-arm64-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-mac-arm64-
+
+      - name: Cache electron-builder downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-builder-mac-arm64-${{ steps.cache-paths.outputs.eb_versions }}
+          restore-keys: |
+            electron-builder-mac-arm64-
+
+      - name: Cache pinned Node runtime
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/orca-node-runtime
+          key: orca-node-runtime-mac-arm64-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
+
+      - name: Cache macOS native helpers
+        id: macos-native-helpers
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/computer-use-macos/.build/release
+            native/keyboard-layout-macos/.build/release
+            native/menu-bar-macos/.build/release
+            native/notification-status-macos/.build/release
+            native/process-footprint-macos/.build/release
+            native/socket-owner-macos/.build/release
+            native/worktree-cow-clone/.build
+          key: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'native/worktree-cow-clone/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/build-worktree-cow-clone.mjs', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
 
       - name: Install desktop dependencies
         run: |
           if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
             bash .github/scripts/install-desktop-dependencies.sh
           else
-            pnpm install --frozen-lockfile
+            pnpm install --frozen-lockfile --cpu=current,arm64
           fi
-
-      - name: Install mobile dependencies (for out/mobile-web)
-        uses: ./.github/actions/install-mobile-dependencies
-
-      - name: Prepare wayland clipboard helpers
-        uses: ./.github/actions/prepare-wayland-clipboard
-        with:
-          save-cache: 'false'
 
       - name: Build desktop release assets & native modules
         run: pnpm run build:release
+        env:
+          ORCA_REUSE_MACOS_NATIVE_HELPERS: ${{ steps.macos-native-helpers.outputs.cache-hit == 'true' && '1' || '' }}
 
-      - name: Package unsigned Linux x64 AppImage
+      - name: Ensure Electron runtime headers & native addons
         run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs darwin-arm64
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
-          pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage --x64 --publish never
+
+      - name: Package unsigned macOS arm64 DMG
+        run: pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg --arm64 --publish never
 
       - name: List built artifacts
         run: ls -lh dist/
 
-      - name: Upload Electron AppImage artifact
+      - name: Upload macOS arm64 DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: orca-linux-x64-appimage
-          path: dist/*.AppImage
+          name: orca-macos-arm64-dmg
+          path: dist/*.dmg
           if-no-files-found: error
           retention-days: 7
