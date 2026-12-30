@@ -41,8 +41,10 @@ function BotPageBar({
   activeTab: initialTab,
   items = BOT_PAGE_ITEMS,
   checksStatus = null,
+  grid = false,
   windowChrome = false
 }: {
+  grid?: boolean
   width: number
   activeTab: ActiveRightSidebarTab
   items?: ActivityBarItem[]
@@ -57,13 +59,14 @@ function BotPageBar({
     hasDesktopWindowChrome: windowChrome,
     topActivityStripRef: stripRef,
     topActivityLayout: getTopActivityBarLayout(
-      items,
+      grid ? [] : items,
       stripWidth,
       activeTab,
       windowChrome
         ? RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
         : RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING
     ),
+    pickerItems: items,
     effectiveTab: activeTab,
     onSelectTab: setActiveTab,
     checksStatus,
@@ -233,17 +236,18 @@ const botPageItemsWithSevenPlugins = (lastTitle: string) =>
   )
 
 async function openMore(frame: HTMLElement): Promise<void> {
-  frame
-    .querySelector('[data-slot="dropdown-menu-trigger"]')
-    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
-  for (let tries = 0; tries < 60 && !document.querySelector('[role="menuitem"]'); tries++) {
+  const trigger = frame.querySelector<HTMLButtonElement>('[data-activity-overflow-trigger]')
+  if (trigger?.getAttribute('aria-expanded') !== 'true') {
+    trigger?.click()
+  }
+  for (let tries = 0; tries < 60 && !document.querySelector('[role="menuitemradio"]'); tries++) {
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
 }
 
 async function openLastFromMore(frame: HTMLElement): Promise<void> {
   await openMore(frame)
-  ;[...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(-1)?.click()
+  ;[...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].at(-1)?.click()
 }
 
 export const oneCharacterTitleOpenFromMore = defineFixture({
@@ -316,4 +320,29 @@ export const repoTabsChecksFailing = defineFixture({
       checksStatus="failure"
     />
   )
+})
+
+export const denseToolGrid = defineFixture({
+  width: 440,
+  render: () => (
+    <BotPageBar
+      width={400}
+      activeTab="explorer"
+      grid
+      items={[
+        ...REPO_OVERFLOW_ITEMS,
+        ...getPluginPanelActivityItems(
+          Array.from({ length: 44 }, (_, i) => ({
+            id: `tool${i}`,
+            title: `Tool ${i}`,
+            icon: ['book', 'code', 'globe', 'settings'][i % 4],
+            tabKey: `plugin:samples.tools/tool${i}` as const,
+            pluginKey: 'samples.tools',
+            pluginName: 'Tools'
+          }))
+        )
+      ]}
+    />
+  ),
+  interact: openMore
 })

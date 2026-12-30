@@ -13,6 +13,7 @@ import {
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { MoveTool } from './ActivityPicker'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { moveStripActivity, reorderActivityOrders } from './activity-bar-arrangement'
 import { scheduleActivityBarFocusHandoff } from './activity-bar-focus-handoff'
@@ -45,6 +46,8 @@ export type ActivityBarPositionMenuProps = {
   items: ActivityBarItem[]
   isBotPage?: boolean
   /** Top layout: moves run only among the tabs in the strip, not those under More. */
+  pinnedIds?: ReadonlySet<string>
+  moveTool?: MoveTool
   stripItemIds?: ReadonlySet<string>
 }
 
@@ -55,6 +58,8 @@ export function ActivityBarPositionMenu({
   itemId,
   items,
   isBotPage = false,
+  pinnedIds,
+  moveTool,
   stripItemIds
 }: ActivityBarPositionMenuProps): React.JSX.Element {
   const t = useTranslate()
@@ -99,6 +104,13 @@ export function ActivityBarPositionMenu({
   const canHide = Boolean(selected?.pluginKey && !hidden.includes(selected.id))
   return (
     <ContextMenuContent data-activity-bar-menu="">
+      {selected && moveTool && shownIndex !== -1 && (
+        <ContextMenuItem onSelect={() => moveTool(selected.id, null, !pinnedIds?.has(selected.id))}>
+          {pinnedIds?.has(selected.id)
+            ? t('activityBar.unpin', 'Unpin from toolbar')
+            : t('activityBar.pin', 'Pin to toolbar')}
+        </ContextMenuItem>
+      )}
       {selected && (showMoves || canHide) && (
         <>
           {showMoves && (

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import type {
   ActiveRightSidebarTab,
   ActivityBarPosition
@@ -8,10 +8,11 @@ type CheckStatus = CoarseCheckStatus | 'cancelled'
 import { cn } from '@/lib/class-names'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { TopActivityOverflowMenu, type ActivityBarItem } from './activity-bar-buttons'
+import { ActivityBarButton, type ActivityBarItem } from './activity-bar-buttons'
 import type { TopActivityBarLayout } from './activity-bar-overflow'
-import { SortableActivityButton } from './sortable-activity-button'
-import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
+import { ActivityPicker, useActivityDrag, type MoveTool } from './ActivityPicker'
+import { Popover, PopoverAnchor } from '@/components/ui/popover'
+import { useActivityPickerOpen, setActivityPickerOpen } from './activity-picker-state'
 
 import { ActivityBarPositionMenuHost } from './lazy-activity-bar-position-menu'
 import { useActivityBarContextPlugin } from './use-activity-bar-context-plugin'
@@ -33,6 +34,9 @@ export function RightSidebarTopActivityBar({
   onChangeActivityBarPosition,
   arrangementItems,
   hiddenActiveItem,
+  pickerItems,
+  moveTool,
+  pinnedIds,
   isBotPage = false,
   placement = 'titlebar'
 }: {
@@ -40,6 +44,9 @@ export function RightSidebarTopActivityBar({
   placement?: 'titlebar' | 'card'
   arrangementItems: ActivityBarItem[]
   hiddenActiveItem?: ActivityBarItem
+  pickerItems?: ActivityBarItem[]
+  moveTool?: MoveTool
+  pinnedIds?: ReadonlySet<string>
   isBotPage?: boolean
   hasDesktopWindowChrome: boolean
   topActivityStripRef: (node: HTMLDivElement | null) => void
@@ -53,42 +60,54 @@ export function RightSidebarTopActivityBar({
 }): React.JSX.Element {
   const contextPlugin = useActivityBarContextPlugin()
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
-  const pillGap = topActivityLayout.visibleItems.some((item) => item.labeledTab) && 'gap-0.5'
-  const visibleItemIds = useMemo(
-    () => topActivityLayout.visibleItems.map((item) => item.id),
-    [topActivityLayout.visibleItems]
+  const open = useActivityPickerOpen()
+  const drag = useActivityDrag(moveTool)
+  const stripItemIds = new Set<string>(topActivityLayout.visibleItems.map((item) => item.id))
+  const grid = (pickerItems ?? topActivityLayout.overflowItems).filter(
+    (item) => !stripItemIds.has(item.id)
   )
+  if (hiddenActiveItem) {
+    grid.push(hiddenActiveItem)
+  }
+  const select: typeof onSelectTab = (id, keyboard) => {
+    setActivityPickerOpen(false)
+    onSelectTab(id, keyboard)
+  }
   const tabs = (
-    <SortableContext items={visibleItemIds} strategy={horizontalListSortingStrategy}>
-      {topActivityLayout.visibleItems.map((item) => (
-        <SortableActivityButton
-          key={item.id}
-          item={item}
-          active={effectiveTab === item.id}
-          onClick={(fromKeyboard) => onSelectTab(item.id, fromKeyboard)}
-          layout="top"
-          statusIndicator={item.id === 'checks' ? checksStatus : null}
-          compact={topActivityLayout.compactIds.has(item.id)}
-        />
-      ))}
-    </SortableContext>
-  )
-  const overflowItems = hiddenActiveItem
-    ? [...topActivityLayout.overflowItems, hiddenActiveItem]
-    : topActivityLayout.overflowItems
-  const stripItemIds = new Set(topActivityLayout.visibleItems.map((item) => item.id))
-  const overflowMenu = overflowItems.length > 0 && (
-    <TopActivityOverflowMenu
-      items={overflowItems}
-      activeTab={effectiveTab}
-      onSelect={onSelectTab}
-      checksStatus={checksStatus}
-      arrangementItems={arrangementItems}
-      activityBarPosition={activityBarPosition}
-      onChangeActivityBarPosition={onChangeActivityBarPosition}
-      isBotPage={isBotPage}
-      stripItemIds={stripItemIds}
-    />
+    <>
+      {drag.ghost}
+      <ActivityPicker
+        items={grid}
+        active={effectiveTab}
+        onSelect={select}
+        checksStatus={checksStatus}
+        drag={drag}
+      />
+      <div
+        className="relative flex min-h-7 min-w-0 flex-1 items-center gap-0.5"
+        data-activity-pins=""
+        ref={drag.strip}
+      >
+        {topActivityLayout.visibleItems.map((item) => (
+          <ActivityBarButton
+            key={item.id}
+            item={item}
+            active={effectiveTab === item.id}
+            layout="top"
+            compact
+            buttonProps={drag.drag(item)}
+            onClick={(keyboard) => select(item.id, keyboard)}
+            statusIndicator={item.id === 'checks' ? checksStatus : null}
+          />
+        ))}
+        {drag.line !== undefined && (
+          <span
+            style={{ left: drag.line }}
+            className="pointer-events-none absolute h-5 w-0.5 rounded-full bg-foreground"
+          />
+        )}
+      </div>
+    </>
   )
   if (hasDesktopWindowChrome && placement === 'titlebar') {
     return (
@@ -108,53 +127,48 @@ export function RightSidebarTopActivityBar({
   }
   return (
     <ContextMenu onOpenChange={setContextMenuOpen}>
-      {hasDesktopWindowChrome ? (
-        <TooltipProvider>
-          <ContextMenuTrigger
-            asChild
-            onContextMenu={contextPlugin.onContextMenu}
-            onPointerDown={contextPlugin.onPointerDown}
-          >
-            <div
-              ref={topActivityStripRef}
-              className={RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_CLASS_NAME}
-            >
-              {/* Keep navigation in the body so custom desktop titlebars remain visually native and uncrowded. */}
-              <div className={cn('flex min-w-0 flex-1 shrink items-center', pillGap)}>{tabs}</div>
-              {overflowMenu}
-            </div>
-          </ContextMenuTrigger>
-        </TooltipProvider>
-      ) : (
-        <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden border-b border-sidebar-border right-sidebar-header-inset right-sidebar-header-drag">
-          <TooltipProvider>
-            <ContextMenuTrigger
-              asChild
-              onContextMenu={contextPlugin.onContextMenu}
-              onPointerDown={contextPlugin.onPointerDown}
-            >
-              <div
-                ref={topActivityStripRef}
-                className={RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_CLASS_NAME}
-              >
-                <div className={cn('flex min-w-0 shrink', RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME)}>
-                  {/* Use More for overflow because this narrow titlebar also holds close/window controls. */}
-                  <div className={cn('flex min-w-0 shrink items-center', pillGap)}>{tabs}</div>
-                  {overflowMenu}
-                </div>
-              </div>
-            </ContextMenuTrigger>
+      <TooltipProvider delayDuration={250}>
+        <Popover open={open} onOpenChange={setActivityPickerOpen}>
+          <PopoverAnchor asChild>
             <div
               className={cn(
-                'flex shrink-0 items-center pr-1',
-                RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME
+                'flex items-center',
+                !hasDesktopWindowChrome &&
+                  'h-(--app-header-height) min-h-(--app-header-height) overflow-hidden border-b border-sidebar-border right-sidebar-header-inset right-sidebar-header-drag'
               )}
             >
-              {closeButton}
+              <ContextMenuTrigger
+                asChild
+                onContextMenu={contextPlugin.onContextMenu}
+                onPointerDown={contextPlugin.onPointerDown}
+              >
+                <div
+                  ref={topActivityStripRef}
+                  className={cn(
+                    hasDesktopWindowChrome
+                      ? RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_CLASS_NAME
+                      : RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_CLASS_NAME,
+                    'w-full min-w-0',
+                    RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME
+                  )}
+                >
+                  {tabs}
+                </div>
+              </ContextMenuTrigger>
+              {!hasDesktopWindowChrome && (
+                <div
+                  className={cn(
+                    'flex shrink-0 items-center pr-1',
+                    RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME
+                  )}
+                >
+                  {closeButton}
+                </div>
+              )}
             </div>
-          </TooltipProvider>
-        </div>
-      )}
+          </PopoverAnchor>
+        </Popover>
+      </TooltipProvider>
       <ActivityBarPositionMenuHost
         open={contextMenuOpen}
         currentPosition={activityBarPosition}
@@ -164,6 +178,8 @@ export function RightSidebarTopActivityBar({
         items={arrangementItems}
         isBotPage={isBotPage}
         stripItemIds={stripItemIds}
+        pinnedIds={pinnedIds}
+        moveTool={moveTool}
       />
     </ContextMenu>
   )

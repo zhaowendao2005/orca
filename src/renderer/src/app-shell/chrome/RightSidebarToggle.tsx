@@ -1,4 +1,8 @@
 import { memo, useCallback, useState } from 'react'
+import {
+  ActivityPickerIcon,
+  setActivityPickerOpen
+} from '@/components/right-sidebar/activity-bar/activity-picker-state'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,6 +23,7 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
   const t = useTranslate()
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
   const rightSidebarShortcutLabel = useShortcutLabel('sidebar.right.toggle')
+  const position = useAppStoreKey('activityBarPosition')
   const open = useAppStoreKey('rightSidebarOpen')
   const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
   const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId), hostId)
@@ -38,6 +43,28 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
       : null
   return (
     <>
+      {!open && position === 'top' && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className="sidebar-toggle"
+              aria-label={t('activityBar.picker', 'Switch sidebar tool')}
+              onClick={() => {
+                setActivityPickerOpen(true)
+                toggleRightSidebar()
+              }}
+              onPointerEnter={RightSidebar.preload}
+              onFocus={RightSidebar.preload}
+            >
+              <ActivityPickerIcon size={16} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {t('activityBar.picker', 'Switch sidebar tool')}
+          </TooltipContent>
+        </Tooltip>
+      )}
       <Tooltip>
         <TooltipTrigger asChild>
           <button
