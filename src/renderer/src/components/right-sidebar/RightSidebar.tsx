@@ -14,6 +14,7 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DndContext, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { TabDragPointerSensor } from '../tab-group/drag/tab-drag-pointer-sensor'
+import { useActivityPins, setActivityPickerOpen } from './activity-bar/activity-picker-state'
 import { getTopActivityBarLayout } from './activity-bar/activity-bar-overflow'
 import { measureTabTitle } from './right-sidebar-tab-title-width'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
@@ -227,19 +228,28 @@ function RightSidebarInner(): React.JSX.Element {
     </div>
   ) : null
 
-  const topActivityLayout = useMemo(
-    () =>
-      getTopActivityBarLayout(
-        visibleItems,
-        topActivityStripWidth,
-        effectiveTab,
-        hasDesktopWindowChrome
-          ? RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
-          : RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING,
-        measureTabTitle,
-        Boolean(hiddenActiveItem)
-      ),
-    [visibleItems, topActivityStripWidth, effectiveTab, hasDesktopWindowChrome, hiddenActiveItem]
+  const { pinned, move: moveTool } = useActivityPins(showsHomeTab, visibleItems, (next) => {
+    const orders = reorderActivityOrders({ order, botOrder }, showsHomeTab, next)
+    if (showsHomeTab) {
+      setBotOrder(orders.botOrder)
+    } else {
+      setOrder(orders.order)
+    }
+  })
+  useEffect(() => {
+    if (!rightSidebarOpen || activityBarPosition !== 'top') {
+      setActivityPickerOpen(false)
+    }
+  }, [rightSidebarOpen, activityBarPosition])
+  const topActivityLayout = getTopActivityBarLayout(
+    pinned.map((item) => ({ ...item, labeledTab: true })),
+    topActivityStripWidth,
+    effectiveTab,
+    (hasDesktopWindowChrome
+      ? RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
+      : RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING) + 5,
+    measureTabTitle,
+    true
   )
 
   const sideActivityBarIcons = visibleItems.map((item) => (
@@ -278,6 +288,9 @@ function RightSidebarInner(): React.JSX.Element {
     hasDesktopWindowChrome,
     topActivityStripRef,
     topActivityLayout,
+    pickerItems: visibleItems,
+    moveTool,
+    pinnedIds: new Set(pinned.map((item) => item.id)),
     effectiveTab,
     onSelectTab: selectActivityTab,
     checksStatus,
@@ -301,8 +314,7 @@ function RightSidebarInner(): React.JSX.Element {
         if (!over || active.id === over.id) {
           return
         }
-        // The strip's sortable tabs reorder among their strip slots; tabs under More follow in order.
-        const strip = activityBarPosition === 'top' ? topActivityLayout.visibleItems : visibleItems
+        const strip = visibleItems
         const next = moveStripActivity(
           visibleItems.map((item) => item.id),
           new Set(strip.map((item) => item.id)),

@@ -36890,6 +36890,11 @@
     }
   },
   "activityBar": {
+    "picker": "切换右侧工具",
+    "pinError": "未能保存固定工具。",
+    "allPinned": "全部工具已在上方工具栏，拖回此处可移出。",
+    "pin": "固定到工具栏",
+    "unpin": "从工具栏移出",
     "moveUp": "上移",
     "moveDown": "下移",
     "hide": "隐藏",

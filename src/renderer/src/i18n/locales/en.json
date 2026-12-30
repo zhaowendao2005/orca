@@ -36942,6 +36942,11 @@
     }
   },
   "activityBar": {
+    "picker": "Switch sidebar tool",
+    "pinError": "Could not save pinned tools.",
+    "allPinned": "All tools are pinned. Drag one here to unpin it.",
+    "pin": "Pin to toolbar",
+    "unpin": "Unpin from toolbar",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "hide": "Hide",
