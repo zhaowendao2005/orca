@@ -1,0 +1,91 @@
+name: Personal macOS arm64 publish
+run-name: personal mac ${{ inputs.channel }} ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [development, stable]
+        default: development
+        required: true
+      version:
+        description: Exact personal version for today's Shanghai date
+        type: string
+        required: true
+      draft_id:
+        description: Numeric ID from the local signed Mac staging command
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  PERSONAL_RELEASE_CHANNEL: ${{ inputs.channel }}
+  PERSONAL_RELEASE_VERSION: ${{ inputs.version }}
+  PERSONAL_RELEASE_PLATFORM: mac
+  DRAFT_ID: ${{ inputs.draft_id }}
+
+jobs:
+  admit:
+    if: >-
+      github.repository == 'zhaowendao2005/orca' && github.run_attempt == 1 &&
+      ((inputs.channel == 'development' && github.ref == 'refs/heads/personal/dev-main') ||
+       (inputs.channel == 'stable' && github.ref == 'refs/heads/personal/stable'))
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      # Unpublished drafts are visible only to push-capable readers.
+      contents: write
+    concurrency:
+      group: personal-${{ github.repository }}-mac-${{ inputs.channel }}-admit
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /config/scripts/personal/
+            /src/main/updater/personal/release-manifest.mjs
+            /src/shared/app-lifecycle/identity/personal-editions.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.1'
+      - run: node config/scripts/personal/release-queue.mjs admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  publish:
+    needs: admit
+    if: github.run_attempt == 1
+    concurrency:
+      group: personal-${{ github.repository }}-mac-${{ inputs.channel }}
+      cancel-in-progress: false
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /config/scripts/personal/
+            /src/main/updater/personal/release-manifest.mjs
+            /src/shared/app-lifecycle/identity/personal-editions.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.1'
+      - run: node config/scripts/personal/publish.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

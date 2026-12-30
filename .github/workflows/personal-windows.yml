@@ -1,0 +1,175 @@
+name: Personal Windows x64 build
+run-name: personal windows ${{ inputs.channel }} ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [development, stable]
+        default: development
+        required: true
+      version:
+        description: Exact personal version for today's Shanghai date
+        type: string
+        required: true
+      publish:
+        description: Publish this run's unsigned installer to its own GitHub Release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  PERSONAL_RELEASE_CHANNEL: ${{ inputs.channel }}
+  PERSONAL_RELEASE_VERSION: ${{ inputs.version }}
+  PERSONAL_RELEASE_PLATFORM: windows
+  ORCA_PERSONAL_EDITION_BUILD: ${{ inputs.channel == 'development' && 'development' || 'production' }}
+
+jobs:
+  admit:
+    if: >-
+      github.repository == 'zhaowendao2005/orca' && github.run_attempt == 1 &&
+      ((inputs.channel == 'development' && github.ref == 'refs/heads/personal/dev-main') ||
+       (inputs.channel == 'stable' && github.ref == 'refs/heads/personal/stable'))
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    concurrency:
+      group: personal-${{ github.repository }}-windows-${{ inputs.channel }}-admit
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /config/scripts/personal/
+            /src/main/updater/personal/release-manifest.mjs
+            /src/shared/app-lifecycle/identity/personal-editions.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.1'
+      - run: node config/scripts/personal/release-queue.mjs admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    needs: admit
+    if: github.run_attempt == 1
+    concurrency:
+      group: personal-${{ github.repository }}-windows-${{ inputs.channel }}-build
+      cancel-in-progress: false
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      ORCA_SKIP_DEV_CLI_INSTALL: '1'
+      ORCA_PNPM_GLOBAL_VIRTUAL_STORE: '0'
+      ORCA_BUILD_OUTPUT_CACHE: '0'
+      ORCA_LOCAL_BUILD_VERSION: ${{ inputs.version }}
+      ORCA_PERSONAL_PLATFORM: win32
+      ORCA_BUILD_COMMIT: ${{ github.sha }}
+      ORCA_CLI_BUILD_COMPILER: bun
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      CARGO_BUILD_JOBS: '2'
+      npm_config_jobs: '2'
+      JOBS: '2'
+      BUN_JSC_threads: '2'
+      NODE_OPTIONS: --max-old-space-size=4096
+      TrackFileAccess: 'false'
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.1'
+      - run: node config/scripts/personal/release-queue.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Enable locked pnpm
+        run: |
+          corepack enable
+          pnpm --version
+      - name: Install locked dependencies without lifecycle scripts
+        timeout-minutes: 12
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts --network-concurrency=8
+          pnpm -C mobile install --frozen-lockfile --ignore-scripts --network-concurrency=8
+          pnpm rebuild bun
+          pnpm run build:packages
+          pnpm -C mobile run postinstall
+      - name: Prepare Electron native modules
+        timeout-minutes: 15
+        run: pnpm run ensure:electron-runtime
+      - name: Build Windows MSVC launchers
+        timeout-minutes: 10
+        run: |
+          node config/scripts/native-build/windows/build-windows-cli-launcher.mjs --arch x64
+          node config/scripts/native-build/windows/build-windows-agent-hook.mjs --arch x64
+      - name: Build desktop assets
+        timeout-minutes: 15
+        run: pnpm run build:desktop:assets
+      - name: Package unsigned NSIS without publishing
+        timeout-minutes: 15
+        env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+        run: node node_modules/electron-builder/cli.js --config config/electron-builder-personal.config.cjs --win nsis --x64 --publish never
+      - name: Verify x64 installer payload and write SHA256
+        timeout-minutes: 5
+        run: node config/scripts/personal/verify-windows.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: personal-windows-${{ inputs.channel }}-${{ inputs.version }}-${{ github.sha }}
+          path: |
+            dist/personal/${{ env.ORCA_PERSONAL_EDITION_BUILD }}/win32/profile-switch/*.exe
+            dist/personal/${{ env.ORCA_PERSONAL_EDITION_BUILD }}/win32/profile-switch/*.exe.blockmap
+            dist/personal/${{ env.ORCA_PERSONAL_EDITION_BUILD }}/win32/profile-switch/SHA256SUMS.txt
+            dist/personal/${{ env.ORCA_PERSONAL_EDITION_BUILD }}/win32/profile-switch/windows-build.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: inputs.publish && github.run_attempt == 1
+    concurrency:
+      group: personal-${{ github.repository }}-windows-${{ inputs.channel }}-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /config/scripts/personal/
+            /src/main/updater/personal/release-manifest.mjs
+            /src/shared/app-lifecycle/identity/personal-editions.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.1'
+      - uses: actions/download-artifact@v8
+        with:
+          name: personal-windows-${{ inputs.channel }}-${{ inputs.version }}-${{ github.sha }}
+          path: windows-assets
+      - run: node config/scripts/personal/publish.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
