@@ -21,6 +21,7 @@ export function hashDeclarativePluginContent(
   }
   const bound = [
     PLUGIN_MANIFEST_FILENAME,
+    ...(manifest.contributes.agentHarnesses ?? []).map(({ entry }) => entry),
     ...manifest.contributes.vmRecipes.map(({ path }) => path)
   ]
   return hashPluginTree(rootDir, {

@@ -270,6 +270,7 @@ export class PluginWorkerManager {
       return false
     }
     this.workers.delete(pluginKey)
+    record.unregister?.()
     record.lease.release()
     return true
   }
@@ -280,6 +281,7 @@ export class PluginWorkerManager {
     activation?.controller.abort()
     const record = this.workers.get(pluginKey)
     if (record) {
+      record.unregister?.()
       this.workers.delete(pluginKey)
     }
     this.supervisor.reset(pluginKey)
@@ -315,6 +317,7 @@ export class PluginWorkerManager {
     for (const [pluginKey, record] of this.idleClock.idleWorkers(this.workers, now)) {
       this.nextGeneration(pluginKey)
       this.known.delete(pluginKey)
+      record.unregister?.()
       this.workers.delete(pluginKey)
       this.supervisor.markExited(pluginKey, { crashed: false })
       this.options.log(pluginKey)('info', 'worker reaped after idle period')
@@ -344,6 +347,9 @@ export class PluginWorkerManager {
     }
     this.slots.dispose()
     const workers = [...this.workers.values()]
+    for (const record of workers) {
+      record.unregister?.()
+    }
     this.workers.clear()
     this.known.clear()
     const stoppingWorkers = [...this.stoppingWorkers]

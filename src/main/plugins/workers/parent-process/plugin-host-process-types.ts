@@ -51,6 +51,7 @@ export type PluginWorkerHandle = {
   commands: readonly string[]
   /** `orca.chat`; only for a worker that holds a connection. */
   chat?: PluginWorkerChatHandle
+  agentHarness?(params: unknown): Promise<unknown>
   invokeCommand(commandId: string, args?: unknown): Promise<unknown>
   deliverEvent(event: PluginEventName, payload: unknown): void
   /** A panel's `plugin.request`; rejects with a {@link PluginWorkerRequestError}. */

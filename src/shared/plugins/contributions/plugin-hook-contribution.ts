@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
-import { pluginFieldDoc, PLUGIN_HOOKS_SINCE } from '../manifest/plugin-schema-field-docs'
+import {
+  pluginFieldDoc,
+  PLUGIN_HOOKS_SINCE,
+  PLUGIN_AGENT_HARNESSES_SINCE
+} from '../manifest/plugin-schema-field-docs'
 export { PLUGIN_HOOK_DENIED_CODE } from './plugin-hook-denied-code'
 
 /** Points where a worker can change or stop what Orca is about to do. Closed set: Orca waits
@@ -10,6 +14,7 @@ export const PLUGIN_HOOK_NAMES = [
   'terminal.send',
   'workspace.create.before',
   'workspace.create.after',
+  'agent.dispatch.before',
   'agent.launch.before',
   'agent.prompt.before',
   'agent.tool.before',
@@ -25,6 +30,7 @@ export const PLUGIN_HOOK_SINCE: Record<PluginHookName, string> = {
   'terminal.send': PLUGIN_HOOKS_SINCE,
   'workspace.create.before': PLUGIN_HOOKS_SINCE,
   'workspace.create.after': PLUGIN_HOOKS_SINCE,
+  'agent.dispatch.before': PLUGIN_AGENT_HARNESSES_SINCE,
   'agent.launch.before': PLUGIN_HOOKS_SINCE,
   'agent.prompt.before': PLUGIN_HOOKS_SINCE,
   'agent.tool.before': PLUGIN_HOOKS_SINCE,

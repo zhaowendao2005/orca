@@ -1,3 +1,5 @@
+import { isValidCustomAcpAgentId } from '../../acp/custom-acp-agent-id'
+import { pluginRelativePathSchema } from '../manifest/plugin-manifest-fields'
 import { z } from 'zod'
 import type { PluginCatalogType } from '../catalog/plugin-catalog-types'
 import {
@@ -45,6 +47,7 @@ import {
 import { PLUGIN_PANEL_LIMIT, pluginPanelContributionSchema } from './plugin-panel-contribution'
 import {
   pluginFieldDoc,
+  PLUGIN_AGENT_HARNESSES_SINCE,
   PLUGIN_CHAT_APPS_SINCE,
   PLUGIN_HOOKS_SINCE,
   PLUGIN_MANIFEST_V2_SINCE,
@@ -85,6 +88,7 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'settings',
   'statusBarItems',
   'mcpServers',
+  'agentHarnesses',
   'chatApps'
 ] as const
 
@@ -100,7 +104,6 @@ export const PLUGIN_READABLE_CONTRIBUTION_POINTS = PLUGIN_CONTRIBUTION_POINTS.fi
  *  `skills` keeps the meaning agent-plugin formats such as Claude Code's give it; `agents` is left
  *  unclaimed because those formats use it for subagent files. */
 export const PLUGIN_RESERVED_CONTRIBUTION_POINTS = {
-  agentHarnesses: 'coding-agent harness definitions',
   skills: 'agent skills',
   taskSources: 'task sources',
   connections: 'account connections',
@@ -117,8 +120,6 @@ export const PLUGIN_PLANNED_CONTRIBUTION_POINTS: Readonly<
     'Issue and task providers such as Asana, Linear or Jira, declared as data that a worker fills with tasks.',
   connections:
     'Account providers with a host-run sign-in, so a plugin never handles credentials itself.',
-  agentHarnesses:
-    'New coding-agent harnesses described as data: how to launch them and read their status.',
   sidebarCards: 'Declarative left-sidebar cards with fixed layouts whose values a worker updates.',
   skills: 'Agent skills shipped as files that Orca installs for the agents it launches.'
 }
@@ -155,6 +156,34 @@ const V1 = PLUGIN_SCHEMA_SINCE_V1
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
 export const pluginContributesFields = {
+  agentHarnesses: z
+    .array(
+      z.strictObject({
+        id: z.string().refine(isValidCustomAcpAgentId),
+        name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(80)
+          .regex(/^[^\r\n]+$/),
+        entry: pluginRelativePathSchema.refine((path) => path.endsWith('.mjs')),
+        protocol: z.literal('acp'),
+        platforms: z
+          .array(z.enum(['darwin', 'linux', 'win32']))
+          .min(1)
+          .max(3),
+        surface: z.literal('chat'),
+        completionMode: z.literal('turn-result')
+      })
+    )
+    .max(8)
+    .optional()
+    .meta(
+      pluginFieldDoc(
+        'Run local ACP code with access to task text and desktop. File access requires separate consent.',
+        PLUGIN_AGENT_HARNESSES_SINCE
+      )
+    ),
   panels: contributionList(
     pluginPanelContributionSchema,
     PLUGIN_PANEL_LIMIT,
@@ -281,7 +310,6 @@ export const pluginSwitchedContributesFields = PLUGIN_CHAT_APPS_ENABLED
     ({} as ReturnType<typeof chatAppsField>)
 
 export const pluginReservedContributesFields = {
-  agentHarnesses: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.agentHarnesses),
   skills: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.skills),
   taskSources: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.taskSources),
   connections: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.connections),
@@ -303,6 +331,7 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   PluginContributionPoint,
   ContributionPointPolicy
 > = {
+  agentHarnesses: { execution: 'trusted-worker', catalogType: null, bindsContent: true },
   panels: { execution: 'sandboxed-ui', catalogType: 'panel', bindsContent: false },
   // Why unbound: an alias command only names a built-in action; it carries no bytes.
   commands: { execution: 'declarative', catalogType: 'instructions', bindsContent: false },

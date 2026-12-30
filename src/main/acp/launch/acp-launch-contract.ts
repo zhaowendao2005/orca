@@ -140,6 +140,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   iconMonochrome?: true
   /** True for user- or plugin-defined custom ACP connectors. */
   custom?: true
+  harnessInstance?: string
+  verifyHarness?: () => Promise<void>
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true

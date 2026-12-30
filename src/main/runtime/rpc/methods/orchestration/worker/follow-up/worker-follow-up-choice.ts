@@ -2,6 +2,7 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import { pluginHarness } from '../../../../../../plugins/agent-harness'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
@@ -117,7 +118,9 @@ export async function chooseWorkerFollowUpPlacement(
     return {
       delivery: 'reopened',
       worktreeId,
-      ...(isTuiAgent(chatAgent) ? { agent: chatAgent } : {}),
+      ...(isTuiAgent(chatAgent) || pluginHarness(chatAgent ?? undefined)
+        ? { agent: chatAgent ?? undefined }
+        : {}),
       ...(released(resource) || resource.ownership_state !== 'owned'
         ? { reopen: () => reopenWorkerChat(runtime, db, handle, !released(resource)) }
         : { retainedChat })

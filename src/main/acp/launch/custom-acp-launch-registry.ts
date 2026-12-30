@@ -24,9 +24,32 @@ function customAcpLaunchSignature(config: CustomAcpAgentConfig): string {
   })
 }
 
+let userConfigs: readonly CustomAcpAgentConfig[] = []
+const pluginEntries = new Map<string, CustomAcpRegistryEntry>()
+
+export function addPluginAcpEntries(additions: CustomAcpRegistryEntry[]): () => void {
+  for (const { config } of additions) {
+    if (entriesByAgent.has(config.id) || pluginEntries.has(config.id)) {
+      throw new Error(`Duplicate ACP agent: ${config.id}`)
+    }
+  }
+  for (const entry of additions) {
+    pluginEntries.set(entry.config.id, entry)
+  }
+  publishEntries()
+  return () => {
+    for (const entry of additions) {
+      if (pluginEntries.get(entry.config.id) === entry) {
+        pluginEntries.delete(entry.config.id)
+      }
+    }
+    publishEntries()
+  }
+}
+
 let entries: readonly CustomAcpRegistryEntry[] = []
 let entriesByAgent = new Map<string, CustomAcpRegistryEntry>()
-let lastSignature = '[]'
+let lastSignature = '[[],[]]'
 const listeners = new Set<() => void>()
 
 export function customAcpRegistryEntries(): readonly CustomAcpRegistryEntry[] {
@@ -48,8 +71,16 @@ export function customAcpAgentConfigFor(agent: string): CustomAcpAgentConfig | n
 export function syncCustomAcpAgents(
   rawConfigs: readonly CustomAcpAgentConfig[] | undefined
 ): boolean {
-  const normalized = normalizeCustomAcpAgents(rawConfigs ?? [])
-  const nextSignature = JSON.stringify(normalized)
+  userConfigs = normalizeCustomAcpAgents(rawConfigs ?? [])
+  return publishEntries()
+}
+
+function publishEntries(): boolean {
+  const normalized = userConfigs
+  const activePlugins = [...pluginEntries.values()].filter(
+    (entry) => !normalized.some((config) => config.id === entry.config.id)
+  )
+  const nextSignature = JSON.stringify([normalized, activePlugins.map((entry) => entry.signature)])
   if (nextSignature === lastSignature) {
     return false
   }
@@ -63,10 +94,11 @@ export function syncCustomAcpAgents(
     registerAcpRelayAgent(spec)
     return { config, spec, signature, launchSignature: customAcpLaunchSignature(config) }
   })
+  nextEntries.push(...activePlugins)
   entries = nextEntries
   entriesByAgent = new Map(nextEntries.map((entry) => [entry.config.id, entry]))
   lastSignature = nextSignature
-  syncCustomAcpAgentLabels(normalized)
+  syncCustomAcpAgentLabels(entries.map((entry) => entry.config))
   for (const listener of listeners) {
     listener()
   }

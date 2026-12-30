@@ -1,3 +1,4 @@
+import { installedHarnesses } from '../../../../plugins/agent-harness'
 import type { z } from 'zod'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
@@ -187,6 +188,12 @@ export async function readInstalledAgentsOnHost(
   }
   return {
     agents,
+    ...(host.kind === 'local' &&
+    !onlyTuiAgent &&
+    !getPreflightWslTarget(host.context) &&
+    installedHarnesses().length
+      ? { harnesses: installedHarnesses() }
+      : {}),
     settings: {
       disabledTuiAgents: settings.disabledTuiAgents,
       defaultTuiAgent: settings.defaultTuiAgent

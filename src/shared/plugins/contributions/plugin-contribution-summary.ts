@@ -81,6 +81,12 @@ export function pluginContributionSummary(
     ...named('panels', c.panels, (panel) => panel.title),
     ...named('commands', c.commands, (command) => command.title),
     ...named('events', c.events, (event) => event.on),
+    ...named(
+      'agentHarnesses',
+      c.agentHarnesses ?? [],
+      (h) => h.name,
+      (h) => `${h.id} · local ACP code, task text and desktop access, files by separate grant`
+    ),
     ...named('hooks', c.hooks, (hook) => hook.event),
     ...named('languagePacks', c.languagePacks, (pack) => pack.locale),
     ...named(

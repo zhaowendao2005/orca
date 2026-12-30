@@ -61,6 +61,15 @@ export type RemoteWindowsTerminalCapabilities = {
 }
 
 export type InstalledAgentsReply = {
+  harnesses?: {
+    id: string
+    name: string
+    pluginKey: string
+    source: 'plugin'
+    revision: string
+    executionHostId: 'local'
+    capabilities: Record<string, boolean>
+  }[]
   agents: TuiAgent[]
   /** Unset ones are left out. */
   settings: Partial<Pick<GlobalSettings, 'defaultTuiAgent' | 'disabledTuiAgents'>>

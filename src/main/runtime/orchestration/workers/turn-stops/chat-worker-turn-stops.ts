@@ -1,3 +1,4 @@
+import { settleHarnessTurn, recoverHarnessReports } from './managed-acp-turn'
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
@@ -126,6 +127,13 @@ export function chatWorkerTurnStopReporter(
       const previousTurnEndedAt = previousCompletionAt.get(sessionId)
       const prevSeq = previousCompletionSequence.get(sessionId)
       const db = deps.getDb()
+      if (
+        db &&
+        event.type === 'completion' &&
+        settleHarnessTurn(db, event.completion, deps.notify, deps.afterHarnessReport)
+      ) {
+        return
+      }
       const stop = chatStop(event)
       // The Dispatch a stop belongs to is one open when it was seen.
       // Mail taken after the turn ended belongs to the next turn, though it lands before this report.
@@ -293,6 +301,17 @@ export function chatWorkerTurnStopReporter(
               return
             }
             deps.openExistingDb?.()
+            const db = deps.getDb()
+            if (db) {
+              void recoverHarnessReports(
+                db,
+                deps.notify,
+                lifetime.signal,
+                deps.afterHarnessReport
+              ).catch((error: unknown) =>
+                console.warn('[orchestration] ACP report recovery failed', error)
+              )
+            }
             return approvals.adopt()
           })
           .catch((error: unknown) => {

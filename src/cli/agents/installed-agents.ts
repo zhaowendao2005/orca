@@ -5,13 +5,12 @@ import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentLaunchSettings } from '#shared/agent-launch/choices/agent-launch-settings'
 import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
-type InstalledAgent = { id: TuiAgent; name: string; default: boolean }
+type InstalledAgent = { id: string; name: string; default: boolean }
 type InstalledAgentsResult = { agents: InstalledAgent[] }
 
 export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
@@ -29,13 +28,18 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
     const { settings } = response.result
     // Launch refuses agents turned off in Settings → Agents, so they are not offered here.
     const disabled = new Set(settings?.disabledTuiAgents ?? [])
-    const agents = response.result.agents
+    const agents: InstalledAgent[] = response.result.agents
       .filter((id) => !disabled.has(id))
       .map((id) => ({
         id,
         name: TUI_AGENT_DISPLAY_NAMES[id] ?? id,
         default: settings?.defaultTuiAgent === id
       }))
+    if ('harnesses' in response.result) {
+      for (const harness of response.result.harnesses ?? []) {
+        agents.push({ ...harness, default: false })
+      }
+    }
     printResult<InstalledAgentsResult>({ ...response, result: { agents } }, json, formatInstalled)
   }
 }

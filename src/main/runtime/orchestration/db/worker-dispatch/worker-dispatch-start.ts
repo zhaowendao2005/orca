@@ -1,3 +1,4 @@
+import { workerStartOptions } from '../../workers/launch/worker-launch-observation'
 import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchContextRow, TaskRow, WorkerDispatchRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -117,12 +118,24 @@ export class WorkerStartStore extends OrchestrationStore {
           reopenSettledAdoptedTask(this.orchestration, adopted, params.taskRunId)
         }
         const existingTaskId = params.taskId || adopted?.id
+        // A turn-result agent cannot run the CLI to read the mail. Claim its text with the new task.
+        const prior =
+          params.takesMailOf &&
+          this.orchestration.workerDispatches.getWorkerDispatch(params.takesMailOf)
+        const held =
+          prior && workerStartOptions(prior.start_options).acpTurn && !existingTaskId
+            ? this.orchestration.inbox.getUnreadMessages(`dispatch:${params.takesMailOf}`, [
+                ...FOLLOW_UP_MESSAGE_TYPES
+              ])
+            : []
         const task = existingTaskId
           ? this.orchestration.tasks.getTask(existingTaskId)
           : params.taskSpec
             ? this.orchestration.tasks.createTask({
                 id: params.adoptTaskId,
-                spec: params.taskSpec,
+                spec: held.length
+                  ? held.map((msg) => msg.body || msg.subject).join('\n\n')
+                  : params.taskSpec,
                 taskTitle: params.taskTitle,
                 displayName: params.taskDisplayName,
                 deps: params.taskDeps,
@@ -238,6 +251,12 @@ export class WorkerStartStore extends OrchestrationStore {
         recordHandoffWorker(this.orchestration, handoffMessageId, creator.creatorOrcaSessionId)
         if (params.takesMailOf) {
           takeFollowUpMail(this.orchestration, params.takesMailOf, id)
+          if (held.length) {
+            this.orchestration.inbox.markAsRead(
+              held.map((msg) => msg.id),
+              { kind: 'orca' }
+            )
+          }
         }
         this.db
           .prepare(

@@ -1,6 +1,18 @@
 /** Capability-gated surface routing; callers must inspect outcome.kind and receipt for fallback reasons.
  * Keep worktree.create's PTY/handle contract for older clients.
  * operationId adds durable at-most-once execution and recorded replay; unknown outcomes refuse, while stranded-surface recovery remains separate. */
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
+import {
+  pluginHarness,
+  resolveHarnessModel,
+  checkDispatch
+} from '../../../../plugins/agent-harness'
+import { OrchestrationError } from '../../../orchestration/orchestration-error'
+import {
+  launchPromptCreateInputs,
+  settledAtCreation
+} from '../../../../agent-launch/agent-launch-prompt-delivery'
 import { agentLaunchFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
@@ -33,6 +45,7 @@ import {
 import {
   AgentLaunch,
   AgentLaunchReplay,
+  type AgentLaunchRequest,
   type AgentLaunchParams
 } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { refuseAgentLaunchInStoppedDistro } from './agent-launch-stopped-distro'
@@ -115,6 +128,25 @@ async function resolveCallerIntent(
     callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
   })
   const listedEfforts = await admitLaunchListedEfforts(params, context.runtime)
+  const { intent } = resolved
+  if (intent.target.kind === 'existing') {
+    const settings = context.runtime.parts.host.requireStore().getSettings()
+    const modelId =
+      intent.sessionOptions?.model ??
+      intent.chatOptions?.model ??
+      settings.agentLaunchChoices?.[intent.agent]?.model ??
+      null
+    await checkDispatch({
+      kind: 'launch',
+      origin: isPersonRpcCaller(context) ? 'user' : 'agent',
+      actor: {},
+      scope: {
+        hostId: intent.target.connectionId ? `ssh:${intent.target.connectionId}` : 'local',
+        workspaceId: intent.target.worktree
+      },
+      target: { agentId: intent.agent, modelId, effort: intent.sessionOptions?.effort }
+    })
+  }
   return listedEfforts ? { ...resolved, intent: { ...resolved.intent, listedEfforts } } : resolved
 }
 
@@ -279,6 +311,125 @@ function runReplaySafeAgentLaunch(
   return promise
 }
 
+async function launchRegisteredChat(
+  params: AgentLaunchRequest,
+  context: HostLaunchContext
+): Promise<AgentLaunchResult> {
+  const { agent, target, operationId, prompt } = params
+  const h = pluginHarness(agent)
+  if (!h) {
+    throw new OrchestrationError('agent_unconfigured', 'The requested agent is not registered.')
+  }
+  if (
+    !supportsAgentLaunch(context) ||
+    !callerRendersLaunchedChat(context, agent) ||
+    target.kind !== 'existing' ||
+    params.surface === 'terminal' ||
+    params.reuseTerminal ||
+    params.cwd ||
+    params.agentArgs != null ||
+    params.accountEnv ||
+    params.paneKey ||
+    prompt?.delivery === 'draft' ||
+    [params.chatOptions, params.sessionOptions].some((options) =>
+      Object.keys(options ?? {}).some((key) => key !== 'model')
+    )
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      'The ACP harness requires a local Chat and supports only a model option.'
+    )
+  }
+  const workspace = await context.runtime.parts.catalog.showManagedTerminalWorkspace(
+    target.worktree,
+    'local'
+  )
+  const workspaceId = workspace.id
+  const admitted = operationId
+    ? await admitAgentLaunchOperation(
+        context,
+        { target, operationId },
+        computeAgentLaunchFingerprint(params)
+      )
+    : undefined
+  if (admitted?.decision === 'replay') {
+    return admitted.result
+  }
+  if (admitted?.decision === 'refuse') {
+    throw agentLaunchRefusalError(admitted.refusal)
+  }
+  let modelId: string
+  try {
+    const requested =
+      params.sessionOptions?.model ??
+      params.chatOptions?.model ??
+      context.runtime.parts.host.requireStore().getSettings().nativeChatSessionOptions?.[agent]
+        ?.model
+    const { model } = await resolveHarnessModel(h, workspaceId, requested)
+    modelId = model.id
+    await checkDispatch({
+      kind: 'launch',
+      origin: isPersonRpcCaller(context) ? 'user' : 'agent',
+      actor: {},
+      scope: { hostId: 'local', workspaceId, projectId: workspace.repoId },
+      target: { agentId: agent, modelId, providerId: model.providerId }
+    })
+    context.agentLaunchPolicy?.assertActive?.()
+    if (pluginHarness(agent) !== h) {
+      throw new Error('Registration changed before launch')
+    }
+  } catch (error) {
+    if (admitted) {
+      await settleQuietly(admitted.fail('agent_unconfigured', error))
+    }
+    throw error
+  }
+  const view = { early: null, presentation: params.presentation }
+  const factory = agentLaunchSurfaceFactory(
+    context,
+    admitted?.attachOperationId,
+    admitted?.callerKey,
+    agentLaunchCallerNavigationId(context) !== null,
+    undefined,
+    view
+  )
+  const chat = await factory.createStructuredSession({
+    worktreeId: workspaceId,
+    agent,
+    chatOptions: { model: modelId },
+    sessionId: params.sessionId,
+    ...launchPromptCreateInputs({ prompt }, context.signal)
+  })
+  const result: AgentLaunchResult = {
+    worktreeId: workspaceId,
+    outcome: {
+      kind: 'structured',
+      sessionId: chat.sessionId,
+      handle: chat.handle,
+      tabId: chat.tabId
+    },
+    receipt: {
+      mode: 'structured',
+      preferred: 'structured',
+      reason: 'chat_only_agent',
+      detail: 'The registered ACP agent supports Chat only.'
+    },
+    ...(prompt
+      ? {
+          prompt: {
+            delivery: prompt.delivery,
+            ...settledAtCreation({ prompt }, { structured: chat })
+          }
+        }
+      : {})
+  }
+  if (admitted) {
+    await settleQuietly(admitted.settle(result))
+  }
+  context.agentLaunchPolicy?.onSurfacePublished?.(result)
+  return result
+}
+
 export const AGENT_LAUNCH_METHODS = [
   defineLayoutWriteMethod({
     name: 'agent.launchReplay',
@@ -296,7 +447,12 @@ export const AGENT_LAUNCH_METHODS = [
       }
       assertAgentLaunchTargetAuthorized(params.target, context)
       try {
-        return await runReplaySafeAgentLaunch(params, context)
+        return isTuiAgent(params.agent)
+          ? await runReplaySafeAgentLaunch({ ...params, agent: params.agent }, context)
+          : await launchRegisteredChat(params, {
+              ...context,
+              agentLaunchPolicy: pluginAgentLaunchPolicy(context)
+            })
       } catch (error) {
         throw agentLaunchReplayAnswer(error, context)
       }
@@ -313,7 +469,16 @@ export const AGENT_LAUNCH_METHODS = [
     },
     params: AgentLaunch,
     handler: (params, context): Promise<RpcResultByMethod['agent.launch']> =>
-      launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))
+      isTuiAgent(params.agent)
+        ? launchAgentOnHost(
+            { ...params, agent: params.agent },
+            context,
+            pluginAgentLaunchPolicy(context)
+          )
+        : launchRegisteredChat(params, {
+            ...context,
+            agentLaunchPolicy: pluginAgentLaunchPolicy(context)
+          })
   })
 ]
 

@@ -1,3 +1,4 @@
+import { isValidCustomAcpAgentId } from '../../acp/custom-acp-agent-id'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../workspace/identity/floating-workspace-id'
@@ -59,7 +60,7 @@ export const PreflightAgentRefresh = PreflightAgentDetection.safeExtend({
 
 export const PreflightAgentModels = lazyZodSchema(() =>
   z.strictObject({
-    agent: z.enum(NATIVE_CHAT_AGENTS),
+    agent: z.union([z.enum(NATIVE_CHAT_AGENTS), z.string().refine(isValidCustomAcpAgentId)]),
     worktreeId: z
       .string()
       .min(1)

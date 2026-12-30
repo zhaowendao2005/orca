@@ -13,7 +13,8 @@ import { pluginHoldsConnection } from './plugin-chat-app-connection'
 export function pluginNeedsResidentWorker(manifest: PluginManifest): boolean {
   return (
     manifest.main !== undefined &&
-    (manifest.contributes.hooks.length > 0 ||
+    (Boolean(manifest.contributes.agentHarnesses?.length) ||
+      manifest.contributes.hooks.length > 0 ||
       manifest.contributes.statusBarItems.length > 0 ||
       pluginHoldsConnection(manifest))
   )

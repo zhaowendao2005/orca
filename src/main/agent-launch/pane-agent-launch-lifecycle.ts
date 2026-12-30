@@ -1,5 +1,5 @@
 // A pane's own agent launch (pty:spawn, or a window tab main starts): tracked, closable, one verdict.
-import { AgentLaunch } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { BuiltinAgentLaunch as AgentLaunch } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
 import { hasClosedTerminalTabRecord } from '../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'

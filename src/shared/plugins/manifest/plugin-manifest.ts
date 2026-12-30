@@ -214,6 +214,13 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
     z.discriminatedUnion('manifestVersion', [
       pluginManifestV1Object.superRefine((manifest, ctx) => {
         validatePluginManifestContributions(manifest, ctx)
+        if (manifest.contributes.agentHarnesses?.length) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['contributes', 'agentHarnesses'],
+            message: 'Agent harnesses require manifest version 2.'
+          })
+        }
         const { chatApps } = manifest.contributes
         // Why only this field: format 1 never had a floor, and manifests of today must keep passing.
         if (enforceEngineFloor && chatApps) {

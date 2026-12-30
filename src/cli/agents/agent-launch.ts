@@ -1,3 +1,5 @@
+import { isValidCustomAcpAgentId } from '#shared/acp/custom-acp-agent-id'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   callAgentLaunch,
@@ -16,9 +18,14 @@ import {
 
 export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
   'agent launch': async ({ flags, client, cwd, json, rawArgs }) => {
-    const launch = readCliAgentLaunch(flags, parseCliAgent(getRequiredStringFlag(flags, 'agent')), {
-      createsWorktree: false
-    })
+    const requested = getRequiredStringFlag(flags, 'agent')
+    const launch = readCliAgentLaunch(
+      flags,
+      isValidCustomAcpAgentId(requested) ? requested : parseCliAgent(requested),
+      {
+        createsWorktree: false
+      }
+    )
     if (client.isRemote && !flags.has('worktree')) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -28,7 +35,11 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
     const selector = flags.get('worktree')
     const current = selector === undefined || selector === 'active' || selector === 'current'
     const worktree = current
-      ? await resolveCurrentWorktreeSelector(cwd, client, { agent: launch.agent })
+      ? await resolveCurrentWorktreeSelector(
+          cwd,
+          client,
+          isTuiAgent(launch.agent) ? { agent: launch.agent } : 'worktree'
+        )
       : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
     const capabilities = await getAgentLaunchCapabilities(client)
     if (!capabilities) {

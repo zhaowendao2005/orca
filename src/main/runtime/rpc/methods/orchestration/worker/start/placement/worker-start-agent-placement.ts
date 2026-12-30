@@ -1,3 +1,6 @@
+import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-person'
+import { pluginHarness } from '../../../../../../../plugins/agent-harness'
+import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Use the shared executor for new workers; structured worktrees omit startup agent, then resolve host support before chat creation.
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
@@ -71,6 +74,7 @@ type WorkerAgentPlacementArgs = {
   /** Decided before the dispatch record; for an existing worktree, already settled on its host. */
   mode: WorkerStartModeReceipt
   parentPermission: CoordinatorChatPermission | undefined
+  harness?: ReturnType<typeof pluginHarness>
   agent: TuiAgent | undefined
   launch: {
     preferences: AgentLaunchPreferences | undefined
@@ -131,6 +135,41 @@ export async function placeWorkerAgent(
       structuredSession: null,
       setupReceipt: EXISTING_WORKTREE_SETUP,
       reopened
+    }
+  }
+  if (args.harness) {
+    if (
+      !existing ||
+      pluginHarness(args.harness.id) !== args.harness ||
+      !args.launch.preferences?.model ||
+      reopened === null
+    ) {
+      throw new Error('ACP worker identity unavailable')
+    }
+    const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
+    const session = await createStructuredWorkerSession({
+      runtime: args.runtime,
+      worktreeId: existing.id,
+      agent: args.harness.id,
+      dispatchId: args.dispatchId,
+      options: { model: args.launch.preferences.model },
+      person: workerTabPerson(args.runtime.parts.bots.records.list(), dispatch, existing.id)
+    })
+    args.effects.push({
+      kind: 'terminal',
+      role: 'agent',
+      action: 'created',
+      id: session.identity.handle,
+      sessionId: session.identity.sessionId,
+      surface: 'background'
+    })
+    return {
+      mode: args.mode,
+      launch: args.launch.receipt,
+      worktree: existing,
+      terminalHandle: session.identity.handle,
+      structuredSession: session,
+      setupReceipt: EXISTING_WORKTREE_SETUP
     }
   }
   const extraSpec = reopened === null ? args.followUp?.earlierWork : undefined

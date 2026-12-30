@@ -64,6 +64,10 @@ export async function resolveAcpLaunchCommand(
     operation?: { signal?: AbortSignal }
   }
 ): Promise<StructuredAgentCommand & { version?: string }> {
+  if (spec.verifyHarness) {
+    await spec.verifyHarness()
+    return { command: spec.command, prefixArgs: [] }
+  }
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})

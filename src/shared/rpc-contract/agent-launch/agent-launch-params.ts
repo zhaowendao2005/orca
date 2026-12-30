@@ -8,6 +8,7 @@ import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-sessi
 import { parseAgentSessionOperationTimestamp } from '../../agent-session/lifecycle/operations/agent-session-host-authority'
 import { parsePaneKey } from '../../workspace-layout/stable-pane-id'
 import { isValidHostTerminalTabId } from '../../workspace-layout/terminal-surfaces/terminal-tab-id'
+import { isValidCustomAcpAgentId } from '../../acp/custom-acp-agent-id'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { WorktreeCreate } from '../workspaces/worktree-create-params'
@@ -29,7 +30,7 @@ const tolerantTabLayoutId = lazyZodSchema(() =>
     .optional()
 )
 
-export const AgentLaunch = lazyZodSchema(() =>
+export const BuiltinAgentLaunch = lazyZodSchema(() =>
   z.object({
     agent: LaunchAgent,
     /** Caller-minted retry identity; optional forever for shipped clients. Never mint after an ambiguous launch:
@@ -117,7 +118,13 @@ export const AgentLaunch = lazyZodSchema(() =>
   })
 )
 
-export type AgentLaunchParams = z.infer<typeof AgentLaunch>
+export type AgentLaunchParams = z.infer<typeof BuiltinAgentLaunch>
+export const AgentLaunch = lazyZodSchema(() =>
+  BuiltinAgentLaunch.extend({
+    agent: z.union([LaunchAgent, z.string().refine(isValidCustomAcpAgentId)])
+  })
+)
+export type AgentLaunchRequest = z.infer<typeof AgentLaunch>
 
 // A distinct method prevents an older receiver from silently dropping the replay requirement.
 export const AgentLaunchReplay = lazyZodSchema(() => AgentLaunch.required({ operationId: true }))

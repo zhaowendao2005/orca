@@ -87,6 +87,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
       agent: getOptionalStringFlag(flags, 'agent'),
+      ...(flags.get('workspace-files') === true ? { workspaceFiles: true as const } : {}),
       model,
       effort,
       terminal,

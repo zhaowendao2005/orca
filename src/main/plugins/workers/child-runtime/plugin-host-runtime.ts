@@ -74,6 +74,7 @@ export function createPluginWorkerRuntime(
   const pendingHostCalls = createPluginWorkerPendingHostCalls(send)
   const runningCommands = new Map<number, AbortController>()
   const activeHookSignal = new AsyncLocalStorage<AbortSignal>()
+  let harness: ((params: unknown) => unknown) | undefined
   let initialized = false
   let shuttingDown = false
   let deactivate: (() => unknown) | null = null
@@ -113,6 +114,11 @@ export function createPluginWorkerRuntime(
     const entryUrl = pathToFileURL(join(input.pluginRoot, ...input.mainEntry.split(/[\\/]/))).href
     await options.prepareModuleLoading?.(input.pluginRoot)
     const module: unknown = await importModule(entryUrl)
+    const control = readExport(module, 'agentHarness')
+    if (typeof control === 'function') {
+      harness = (params) =>
+        control(params, (ticket: string) => hostCall('agentHarness.verify', ticket))
+    }
     const activate = readExport(module, 'default')
     if (typeof activate !== 'function') {
       // Why name it: `export function activate` is the usual slip, and Orca never calls it.
@@ -150,6 +156,17 @@ export function createPluginWorkerRuntime(
   }
 
   async function handleRequest(request: PluginRequest): Promise<void> {
+    if (request.method === WORKER_METHODS.agentHarness) {
+      try {
+        if (!harness) {
+          throw new Error('Missing agentHarness export')
+        }
+        send(pluginResult(request.id, await harness(request.params)))
+      } catch (error) {
+        send(pluginFailure(request.id, pluginError('action_failed', toWorkerErrorMessage(error))))
+      }
+      return
+    }
     if (request.method === WORKER_METHODS.invokeCommand) {
       const parsed = pluginWorkerInvokeParamsSchema.safeParse(request.params)
       const handler = parsed.success ? commandHandlers.get(parsed.data.commandId) : undefined
@@ -316,7 +333,10 @@ export function createPluginWorkerRuntime(
   }
 }
 
-function readExport(module: unknown, name: 'default' | 'activate' | 'deactivate'): unknown {
+function readExport(
+  module: unknown,
+  name: 'default' | 'activate' | 'deactivate' | 'agentHarness'
+): unknown {
   return typeof module === 'object' && module !== null && name in module
     ? Reflect.get(module, name)
     : undefined

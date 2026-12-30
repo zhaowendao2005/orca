@@ -1,3 +1,4 @@
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { matchListedModel } from '../../../../../../../native-chat/agent-model-catalog/listed-model-match'
@@ -110,7 +111,7 @@ export function workerModelNotFoundStartWarning(args: {
   if (
     !(error instanceof OrchestrationError) ||
     error.code !== 'dispatch_preamble_undelivered' ||
-    !agent ||
+    !isTuiAgent(agent) ||
     !requestedModel
   ) {
     return undefined

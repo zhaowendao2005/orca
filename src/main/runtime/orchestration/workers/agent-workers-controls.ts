@@ -64,6 +64,15 @@ function createReportDeps({
     isWaitingForMail: (mailbox) => input.messageWaiters.has(mailbox),
     redirectedMailWaits: new RedirectedMailWaits(host.service, () => input.messageWaiters),
     notify: (...report) => mail.orchestrationMailboxNotifications.notifyWorkerReport(...report),
+    afterHarnessReport: (db, dispatchId) => {
+      void import('../../rpc/methods/orchestration/messaging/settled-worker-follow-through')
+        .then(({ followThroughWorkerReport }) => {
+          if (orchestration.openedDb === db) {
+            followThroughWorkerReport(host.service, db, dispatchId)
+          }
+        })
+        .catch((error: unknown) => console.warn('[orchestration] ACP follow-up pending', error))
+    },
     retryGoneReport: (dispatchId, retry) =>
       mail.mailPointerRepointScheduler.retryGoneReport(dispatchId, retry),
     ...coordinatorMailboxDeps(
