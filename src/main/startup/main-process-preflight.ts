@@ -64,7 +64,11 @@ import { installMainProcessTreeHooks } from '../pty/process-retirement/main-proc
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { ElectronSecretStore } from '../host/electron-secret-store'
 import { selectLinuxKeyringBackend } from './linux-runtime/select-linux-keyring-backend'
-import { configurePersonalEdition, getPersonalEdition } from './profile-startup/personal-edition'
+import {
+  configurePersonalEdition,
+  getPersonalEdition,
+  getPersonalHandoff
+} from './profile-startup/personal-edition'
 import { initDataPath, getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { applyMacPressAndHoldDefaultAtStartup } from '../window/desktop-integration/macos-press-and-hold-default'
 import { configureSessionParseCachePersistence } from '../ai-vault/parse-cache/session-parse-cache-options'
@@ -110,6 +114,7 @@ export function runMainProcessPreflight(options: MainProcessPreflightOptions): b
       !serveUpdateHandoff.exitIfAppImagePostInstall() && initializeMainProcessPreflight(options)
     )
   } catch (error) {
+    getPersonalHandoff()?.rollback(error)
     console.error('[startup] Preflight failed:', error)
     handleMainProcessPreflightFailure(error)
     return false
@@ -273,6 +278,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     })
   }
   if (!hasLock) {
+    getPersonalHandoff()?.rollback(new Error('生产目录已被另一实例占用'))
     // A false lock loss otherwise resembles a silent crash; stderr remains available to packaged macOS and dev callers.
     logSingleInstanceLockFailure({
       isDevDesktop: isDev && !state.isServeMode,
@@ -286,6 +292,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   if (!skip && !bypass && !acquireDesktopProfileLockOrExplain(getCanonicalUserDataPath())) {
     return false
   }
+  getPersonalHandoff()?.assertOwnership()
   state.profileStateAdmission = acquireProfileStateRuntimeAdmission(getCanonicalUserDataPath())
   // Renderer and worker defaults must be fixed before any session exists.
   initializeBrowserProcessUserAgent(

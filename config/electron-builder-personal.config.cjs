@@ -44,7 +44,7 @@ if (platform === 'darwin') {
   process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY = fingerprint
 }
 const base = require('./electron-builder.config.cjs')
-const artifactName = identity.packageName + '-${version}-${arch}.${ext}'
+const artifactName = `${identity.packageName}-\${version}-\${arch}.\${ext}`
 
 async function signPersonalMac(options) {
   const fingerprint = process.env.ORCA_PERSONAL_SIGN_CERT_SHA1.toUpperCase()
@@ -59,7 +59,7 @@ async function signPersonalMac(options) {
   execFileSync('/usr/bin/codesign', [
     '--verify',
     '--strict',
-    '-R=identifier "' + identity.id + '" and certificate leaf = H"' + fingerprint + '"',
+    `-R=identifier "${identity.id}" and certificate leaf = H"${fingerprint}"`,
     options.app
   ])
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', options.app])
@@ -72,7 +72,7 @@ async function signPersonalMac(options) {
     execFileSync('/usr/bin/codesign', [
       '--verify',
       '--strict',
-      '-R=identifier "' + identity.id + suffix + '" and certificate leaf = H"' + fingerprint + '"',
+      `-R=identifier "${identity.id}${suffix}" and certificate leaf = H"${fingerprint}"`,
       resolve(options.app, 'Contents', target)
     ])
   }
@@ -81,14 +81,33 @@ async function signPersonalMac(options) {
 module.exports = {
   ...base,
   afterPack: async (context) => {
-    if (context.electronPlatformName !== platform)
+    if (context.electronPlatformName !== platform) {
       throw new Error('Incorrect personal build target.')
+    }
     const root =
       platform === 'darwin'
-        ? resolve(context.appOutDir, identity.name + '.app', 'Contents', 'Resources')
+        ? resolve(context.appOutDir, `${identity.name}.app`, 'Contents', 'Resources')
         : resolve(context.appOutDir, 'resources')
     writeFileSync(resolve(root, 'orca-personal-edition'), edition)
     await base.afterPack(context)
+    if (platform === 'darwin' && edition === 'development') {
+      const helper = resolve(root, '../MacOS/orca-personal-profile-owner')
+      execFileSync('/usr/bin/swiftc', [
+        '-O',
+        '-target',
+        'arm64-apple-macosx13.4',
+        resolve(__dirname, 'scripts/personal/profile-owner.swift'),
+        '-o',
+        helper
+      ])
+      execFileSync('/usr/bin/codesign', [
+        '--force',
+        '--timestamp=none',
+        '--sign',
+        process.env.ORCA_PERSONAL_SIGN_CERT_SHA1,
+        helper
+      ])
+    }
   },
   appId: identity.id,
   productName: identity.name,
@@ -98,7 +117,7 @@ module.exports = {
   artifactName,
   directories: {
     ...base.directories,
-    output: resolve(__dirname, '..', 'dist', 'personal', edition, platform)
+    output: resolve(__dirname, '..', 'dist', 'personal', edition, platform, 'profile-switch')
   },
   extraMetadata: {
     ...base.extraMetadata,

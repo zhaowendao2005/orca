@@ -6,6 +6,10 @@ const development: AppIdentity = {
   name: 'Orca Personal Dev',
   isDev: true,
   personalEdition: 'development',
+  personalPaths: {
+    development: '/Users/demo/Library/Application Support/Orca Personal Dev',
+    production: '/Users/demo/Library/Application Support/orca'
+  },
   personalProfileMode: 'development',
   devLabel: null,
   devBranch: null,
@@ -17,18 +21,18 @@ const development: AppIdentity = {
 export const confirmation = defineFixture({
   width: 520,
   render: () => (
-    <div className="flex h-40 w-[280px] flex-col justify-end bg-worktree-sidebar">
+    <div className="flex h-40 w-[121px] flex-col justify-end bg-worktree-sidebar">
       <PersonalProfileSwitch fixtureIdentity={development} fixtureDialogOpen />
     </div>
   )
 })
 
-export const simulatedProduction = defineFixture({
+export const production = defineFixture({
   width: 520,
   render: () => (
-    <div className="flex h-40 w-[280px] flex-col justify-end bg-worktree-sidebar">
+    <div className="flex h-40 w-[121px] flex-col justify-end bg-worktree-sidebar">
       <PersonalProfileSwitch
-        fixtureIdentity={{ ...development, personalProfileMode: 'simulated-production' }}
+        fixtureIdentity={{ ...development, personalProfileMode: 'production' }}
       />
     </div>
   )

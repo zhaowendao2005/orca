@@ -1,3 +1,4 @@
+import { PersonalProfileSwitch } from '../sidebar/chrome/PersonalProfileSwitch'
 import { appStoreActions } from '@/store/actions'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -424,6 +425,7 @@ export function AppRail({
           {workspaceBoardShown ? (
             <WorkspaceBoardRailButton tabStop={tabStopItem === 'workspaceBoard'} />
           ) : null}
+          {!listVisible && <PersonalProfileSwitch compact />}
           <AppRailAccountMenu
             help={help}
             milestones={milestones}

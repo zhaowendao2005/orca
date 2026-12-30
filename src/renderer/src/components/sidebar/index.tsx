@@ -360,7 +360,6 @@ function Sidebar({
                   <LazySetupScriptPromptCard />
                   <SidebarUpdatePillGate />
 
-                  <PersonalProfileSwitch />
                   <SidebarToolbar
                     workspaceBoardAvailable={workspaceBoardAvailable}
                     workspaceBoardOpen={workspaceBoardOpen}
@@ -373,6 +372,7 @@ function Sidebar({
             </>
           )}
 
+          <PersonalProfileSwitch />
           {!setScoped && sidebarOpen && affordance.visible ? (
             <SidebarProjectDropOverlay affordance={affordance} />
           ) : null}

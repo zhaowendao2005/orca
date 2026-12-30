@@ -1,3 +1,4 @@
+import { getPersonalHandoff } from './profile-startup/personal-edition'
 import { app, dialog } from 'electron'
 import { hasAppEnvironment, setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { ElectronAppEnvironment } from '../host/electron-app-environment'
@@ -28,6 +29,7 @@ export function acquireDesktopProfileLockOrExplain(userDataPath: string): boolea
   if (profileLock.state !== 'held') {
     return true
   }
+  getPersonalHandoff()?.rollback(new Error(profileLock.message))
   handleMainProcessPreflightFailure(
     new Error(profileLock.message),
     SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE

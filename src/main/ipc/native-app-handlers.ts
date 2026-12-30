@@ -7,6 +7,7 @@ import { setMainUiLanguage } from '../i18n/main-i18n'
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { rebuildAppMenu } from '../menu/register-app-menu'
 import {
+  getPersonalHandoff,
   getPersonalProfileMode,
   switchPersonalProfile
 } from '../startup/profile-startup/personal-edition'
@@ -92,19 +93,28 @@ export function registerNativeAppHandlers(
     )
   )
   ipcMain.handle('app:getLocalHostname', (): string => hostname())
-  ipcMain.handle('app:switchPersonalProfile', (event) => {
-    if (!isFullTrustUIRendererMainFrame(event))
+  ipcMain.handle('app:switchPersonalProfile', (event, expected: unknown) => {
+    if (!isFullTrustUIRendererMainFrame(event)) {
       throw new Error('Profile switching requires the main desktop window.')
-    switchPersonalProfile()
+    }
+    return switchPersonalProfile(expected)
   })
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
     const identity = getDevInstanceIdentity(!app.isPackaged)
+    const handoff = getPersonalHandoff()
     return {
       name: identity.name,
       ...(identity.personalEdition
         ? {
             personalEdition: identity.personalEdition,
-            personalProfileMode: getPersonalProfileMode()
+            personalProfileMode: getPersonalProfileMode(),
+            personalPaths: handoff
+              ? {
+                  development: handoff.development,
+                  production: handoff.production,
+                  warning: handoff.warning
+                }
+              : undefined
           }
         : {}),
       isDev: identity.isDev,

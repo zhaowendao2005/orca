@@ -77,7 +77,9 @@ export function getDefaultUserDataPath(
   platform: NodeJS.Platform = process.platform,
   homeDir = homedir()
 ): string {
-  if (personalNodePackage()) return getPlatformUserDataPath(platform, homeDir)
+  if (personalNodePackage()) {
+    return getPlatformUserDataPath(platform, homeDir)
+  }
   if (process.env.ORCA_USER_DATA_PATH) {
     return process.env.ORCA_USER_DATA_PATH
   }
@@ -92,7 +94,33 @@ export function getPlatformUserDataPath(
   const edition = personalNodePackage()
   const name = edition ? editions[edition].name : 'orca'
   if (platform === 'darwin') {
-    return join(homeDir, 'Library', 'Application Support', name)
+    const support = join(homeDir, 'Library', 'Application Support')
+    const root = join(support, name)
+    if (edition === 'development') {
+      try {
+        const handoff = JSON.parse(readFileSync(join(root, 'personal-handoff.json'), 'utf8'))
+        const production = join(support, 'orca')
+        if (
+          handoff.phase === 'active' &&
+          typeof handoff.root === 'string' &&
+          handoff.root.toLowerCase() === production.toLowerCase()
+        ) {
+          const owner = JSON.parse(readFileSync(join(production, 'orcad.lock'), 'utf8'))
+          if (
+            owner.role === 'desktop' &&
+            owner.pid === handoff.pid &&
+            owner.nonce === handoff.ownerNonce &&
+            typeof owner.nonce === 'string' &&
+            owner.identity === String(process.getuid?.())
+          ) {
+            return handoff.root
+          }
+        }
+      } catch {
+        /* No active handoff. */
+      }
+    }
+    return root
   }
   if (platform === 'win32') {
     const appData = process.env.APPDATA

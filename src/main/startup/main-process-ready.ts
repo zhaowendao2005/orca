@@ -1,3 +1,4 @@
+import { getPersonalHandoff } from './profile-startup/personal-edition'
 import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
 import { BrowserHubClosedError } from '../browser/hub/browser-hub-loader'
 import { mainProcessState as state } from './main-process-state'
@@ -17,6 +18,7 @@ export async function initializeMainProcessReady(
     )
   }
   try {
+    await getPersonalHandoff()?.ready()
     if (isDesktopCoreOwnerBackend() && !state.isServeMode) {
       const { initializeBackendOwnedMainProcessReady } =
         await import('./main-process-ready-backend')
@@ -76,6 +78,7 @@ export async function initializeMainProcessReady(
     if (quitTeardownStartGate.hasStarted() && error instanceof BrowserHubClosedError) {
       return
     }
+    getPersonalHandoff()?.rollback(error)
     // Startup now exits after failure; reopening would use a closing profile writer.
     markHostShuttingDown()
     state.desktopActivationGate = null

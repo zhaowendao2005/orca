@@ -40,7 +40,8 @@ export const appApi = {
     return subscribeToIpc('app:profileStateSaveDelayChanged', listener)
   },
   getIdentity: (): Promise<AppIdentity> => ipcRenderer.invoke('app:getIdentity'),
-  switchPersonalProfile: (): Promise<void> => ipcRenderer.invoke('app:switchPersonalProfile'),
+  switchPersonalProfile: (expected: 'development' | 'production'): Promise<void> =>
+    ipcRenderer.invoke('app:switchPersonalProfile', expected),
   getWindowsAdministratorStatus: (): Promise<boolean | null> =>
     ipcRenderer.invoke('app:getWindowsAdministratorStatus'),
   getMacosUpgradeSupport: (minimumMacosVersion: string): Promise<MacosUpgradeSupport> =>

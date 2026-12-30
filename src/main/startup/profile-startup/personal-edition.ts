@@ -1,3 +1,4 @@
+import { MacProfileHandoff } from './personal-mac-handoff'
 import { personalPackage } from '../../../shared/app-lifecycle/identity/personal-package'
 import { app } from 'electron'
 import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
@@ -11,21 +12,21 @@ type PersonalIdentity = (typeof editions)[PersonalEdition]
 let activeEdition: PersonalEdition | null = null
 let fixture: PersonalProfileFixture | null = null
 
-export function getPersonalProfileMode(): PersonalProfileFixture['mode'] | undefined {
-  return fixture?.mode
+let handoff: MacProfileHandoff | undefined
+
+export function getPersonalHandoff() {
+  return handoff
 }
 
-export function switchPersonalProfile(): void {
-  if (!fixture) throw new Error('The real production profile is not eligible for switching.')
-  const cancel = fixture.planSwitch()
-  const args = process.argv.slice(1)
-  const timer = setTimeout(() => {
-    cancel()
-  }, 30_000)
-  timer.unref()
-  app.once('quit', () => clearTimeout(timer))
-  app.relaunch({ args })
-  app.quit()
+export function getPersonalProfileMode() {
+  return handoff?.mode ?? fixture?.mode
+}
+
+export async function switchPersonalProfile(expected: unknown): Promise<void> {
+  if (!handoff) {
+    throw new Error('仅限本机 Mac 开发版切换数据。')
+  }
+  await handoff.switch(expected)
 }
 
 export function getPersonalEdition(): PersonalEdition | null {
@@ -87,11 +88,19 @@ export function configurePersonalEdition(): void {
     app.once('quit', fixture.release)
     app.commandLine.appendSwitch('use-mock-keychain')
   }
-  const root = fixture?.profile ?? preparePersonalDirectory(appData, identity.name)
-  const sessionData = preparePersonalDirectory(root, 'Chromium')
+  const development = fixture?.profile ?? preparePersonalDirectory(appData, identity.name)
+  if (app.isPackaged && process.platform === 'darwin' && edition === 'development') {
+    handoff = new MacProfileHandoff(development)
+  }
+  const inProduction = handoff?.mode === 'production'
+  const root = handoff && inProduction ? handoff.production : development
+  const sessionData = preparePersonalDirectory(
+    development,
+    inProduction ? 'Production Chromium' : 'Chromium'
+  )
   app.setPath('userData', root)
   app.setPath('sessionData', sessionData)
-  app.setName(identity.name)
+  app.setName(inProduction ? 'orca' : identity.name)
   process.env.ORCA_PERSONAL_BUNDLE_ID = identity.id
   process.env.ORCA_DISABLE_BUN_AOT_RUNTIME = '1'
   process.env.ORCA_USER_DATA = root
@@ -109,9 +118,9 @@ export function configurePersonalEdition(): void {
     process.env.ORCA_DEV_MACOS_BUNDLE_ID = identity.id
   }
   process.env.ORCA_CLI_INSTALL_PATH = join(
-    root,
+    development,
     'cli-bin',
-    process.platform === 'win32' ? identity.cli + '.cmd' : identity.cli
+    process.platform === 'win32' ? `${identity.cli}.cmd` : identity.cli
   )
   activeEdition = edition
 }

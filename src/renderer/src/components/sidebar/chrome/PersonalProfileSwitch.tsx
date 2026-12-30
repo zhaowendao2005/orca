@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Database } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -12,38 +13,53 @@ import {
 import type { AppIdentity } from '../../../../../shared/app-lifecycle/identity/app-identity'
 
 export function PersonalProfileSwitch({
+  compact = false,
   fixtureIdentity,
   fixtureDialogOpen = false
-}: { fixtureIdentity?: AppIdentity; fixtureDialogOpen?: boolean } = {}): React.JSX.Element | null {
+}: {
+  compact?: boolean
+  fixtureIdentity?: AppIdentity
+  fixtureDialogOpen?: boolean
+} = {}): React.JSX.Element | null {
   const [identity, setIdentity] = useState<AppIdentity | null>(fixtureIdentity ?? null)
   const [open, setOpen] = useState(fixtureDialogOpen)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
-    if (fixtureIdentity) return
+    if (fixtureIdentity) {
+      return
+    }
     let cancelled = false
     void window.api?.app
       .getIdentity()
       .then((result) => {
-        if (!cancelled) setIdentity(result)
+        if (!cancelled) {
+          setIdentity(result)
+        }
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
   }, [fixtureIdentity])
-  if (identity?.personalEdition !== 'development') return null
-
-  const simulated = identity.personalProfileMode === 'simulated-production'
-  const available = identity.personalProfileMode !== undefined
-  const label = simulated ? '模拟生产数据 · 切回开发' : '切换数据目录'
+  if (identity?.personalEdition !== 'development' || !identity.personalPaths) {
+    return null
+  }
+  const paths = identity.personalPaths
+  const production = identity.personalProfileMode === 'production'
+  const label = production ? '生产数据' : '开发数据'
+  const target = production ? '开发数据' : '生产数据'
+  const currentPath = production ? paths.production : paths.development
+  const nextPath = production ? paths.development : paths.production
   async function confirm() {
     setPending(true)
     setError(null)
     try {
       const switchProfile = window.api?.app.switchPersonalProfile
-      if (!switchProfile) throw new Error('此窗口无法切换本地数据目录。')
-      await switchProfile()
+      if (!switchProfile) {
+        throw new Error('此窗口无法切换本地数据目录。')
+      }
+      await switchProfile(production ? 'production' : 'development')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure))
     } finally {
@@ -52,42 +68,80 @@ export function PersonalProfileSwitch({
   }
 
   return (
-    <div className="px-2 pb-1">
-      <Button
-        size="sm"
-        variant="ghost"
-        className="w-full justify-start"
-        onClick={() => setOpen(true)}
+    <div className={compact ? 'shrink-0' : 'shrink-0 px-1 pb-1'}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            size="sm"
+            variant={production ? 'destructive' : 'ghost'}
+            className={
+              compact
+                ? 'h-auto flex-col gap-0 px-1 py-1 text-2xs'
+                : 'h-7 w-full min-w-0 gap-1 px-1 text-xs'
+            }
+            data-personal-mode={production ? 'production' : 'development'}
+            aria-label={`${label}，切换到${target}`}
+            onClick={() => {
+              setError(null)
+              setOpen(true)
+            }}
+          >
+            <Database aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className={compact ? 'w-6 whitespace-normal' : ''}>{label}</span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side={compact ? 'right' : 'top'} className="max-w-sm break-all">
+          <p>
+            当前{label} · {currentPath}
+          </p>
+          <p>
+            切换到{target} · {nextPath}
+          </p>
+        </TooltipContent>
+      </Tooltip>
+      <Dialog
+        open={open}
+        onOpenChange={(value) => {
+          if (!pending) {
+            setOpen(value)
+          }
+        }}
       >
-        <Database aria-hidden="true" />
-        {label}
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent surface="security">
           <DialogHeader>
-            <DialogTitle>{simulated ? '切回独立开发数据' : '切换到模拟生产数据'}</DialogTitle>
+            <DialogTitle>切换到{target}？</DialogTitle>
             <DialogDescription>
-              {available
-                ? simulated
-                  ? '重启开发版并恢复独立测试目录。模拟生产数据会保留。'
-                  : '开发版将重启并写入这个隔离夹具的模拟生产目录。切换前会备份，真实生产数据不会被打开。'
-                : '当前生产实例未提供兼容性和写入停止证明。为避免双写、迁移或钥匙串损坏，真实生产数据切换已阻止。'}
+              {production
+                ? '将正常退出开发版，保留对生产数据的修改，并用独立开发目录重启。此前运行的官方版会重新打开。'
+                : '将请求官方版正常退出并备份生产目录。开发版重启后会直接读写生产数据，修改也会影响官方版。请先保存工作并结束终端和代理任务。'}
             </DialogDescription>
           </DialogHeader>
+          <div className="space-y-1 break-all text-xs">
+            <p>
+              当前{label} · {currentPath}
+            </p>
+            <p>
+              目标{target} · {nextPath}
+            </p>
+          </div>
+          {paths.warning && (
+            <p role="alert" className="text-sm text-destructive">
+              {paths.warning}
+            </p>
+          )}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           )}
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)}>
+            <Button disabled={pending} variant="ghost" onClick={() => setOpen(false)}>
               取消
             </Button>
-            {available && (
-              <Button disabled={pending} onClick={() => void confirm()}>
-                重启开发版
-              </Button>
-            )}
+            <Button disabled={pending} onClick={() => void confirm()}>
+              {pending ? '正在检查并切换…' : '确认并重启开发版'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
