@@ -84,6 +84,18 @@ export function classifyMainBuildModule(
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-core`
   }
+  // Shared WSL discovery/execution leaves otherwise bloat scanner chunks pulled into the codex project-trust worker.
+  if (
+    normalizedId.endsWith('/src/main/wsl/discovery/distro-catalog.ts') ||
+    normalizedId.endsWith('/src/main/wsl/discovery/wsl-distro-stop-window.ts') ||
+    normalizedId.endsWith('/src/main/wsl/discovery/wsl-running-distro-cache.ts') ||
+    normalizedId.endsWith('/src/main/wsl/discovery/wsl-user-act-scope.ts') ||
+    normalizedId.endsWith('/src/main/wsl/execution/wsl-exe-process.ts') ||
+    normalizedId.endsWith('/src/main/wsl/execution/wsl-guest-environment.ts') ||
+    normalizedId.endsWith('/src/main/wsl/filesystem/wsl-unc-access-gate.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}wsl-discovery`
+  }
   if (
     normalizedId.includes('/node_modules/zod/') ||
     normalizedId.endsWith('/src/shared/schema/lazy-zod-schema.ts')
