@@ -1,8 +1,6 @@
 name: Warm Bun typecheck cache
 
 on:
-  schedule:
-    - cron: '41 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -24,7 +22,9 @@ permissions:
 
 jobs:
   warm:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/personal/dev-main')
     concurrency: ci-typecheck-cache-main
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
