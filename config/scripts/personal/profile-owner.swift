@@ -8,7 +8,7 @@ func refuse(_ message: String) -> Never {
 }
 
 let args = CommandLine.arguments
-guard (args.count == 4 || args.count == 5), let pid = Int32(args[2]) else { refuse("无效的切换请求") }
+guard args.count == 5, let pid = Int32(args[2]), pid >= 0 else { refuse("无效的切换请求") }
 let test = args[3] == "isolated"
 let home = FileManager.default.homeDirectoryForCurrentUser
 let bundle = test ? home.appendingPathComponent("Applications/Orca.app") : URL(fileURLWithPath: "/Applications/Orca.app")
@@ -62,6 +62,21 @@ if pid == 0 {
     guard running.isEmpty else { refuse("生产实例仍在运行或没有可验证的目录锁") }
     exit(0)
 }
+func processStart(_ pid: pid_t) -> UInt64 {
+    var info = proc_bsdinfo()
+    let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+    guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+          info.pbi_pid == UInt32(pid), info.pbi_uid == getuid(), info.pbi_start_tvsec > 0
+    else { refuse("无法验证生产进程的用户和启动时间") }
+    return info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
+}
+
+let started = processStart(pid)
+// The desktop lock stores ps lstart in milliseconds, rounded down to the second.
+guard let recorded = Double(args[4]), recorded.isFinite, recorded > 0,
+      floor(recorded / 1000) == Double(started / 1_000_000) else {
+    refuse("生产版启动时间与目录锁不匹配")
+}
 var guest: SecCode?
 guard running.count == 1, let app = running.first,
       app.processIdentifier == pid, app.bundleURL?.path == bundle.path,
@@ -69,11 +84,7 @@ guard running.count == 1, let app = running.first,
       SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &guest) == errSecSuccess,
       let guest, SecCodeCheckValidity(guest, [], requirement) == errSecSuccess
 else { refuse("目录锁与运行中的生产实例不一致，请手动检查") }
-if args.count == 5 || !test {
-    guard args.count == 5, let start = Double(args[4]), let launch = app.launchDate,
-          abs(launch.timeIntervalSince1970 * 1000 - start) <= 1500
-    else { refuse("生产版启动时间与目录锁不匹配") }
-}
+guard !app.isTerminated, processStart(pid) == started else { refuse("生产进程已更换") }
 if args[1] == "quit" {
     guard app.terminate() else { refuse("生产版拒绝退出，未强制结束") }
     let deadline = Date().addingTimeInterval(20)
