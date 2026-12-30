@@ -1,3 +1,4 @@
+import type { BundleSlot } from '../bundles/use-tab-bundles'
 import React, { useMemo, useState, type RefObject } from 'react'
 import { SortableContext } from '@dnd-kit/sortable'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
@@ -12,17 +13,23 @@ import {
 export function WindowedTabStrip({
   stripRef,
   subscribeToStripResize,
-  sortableIds,
+  sortableIds: tabIds,
+  bundleSlots,
   activeVisibleTabId,
   renderStrip
 }: {
   stripRef: RefObject<HTMLDivElement | null>
   subscribeToStripResize: (listener: () => void) => () => void
   sortableIds: string[]
+  bundleSlots?: BundleSlot[]
   activeVisibleTabId: string | null
   /** Renders the scroller (which must attach `stripRef`) with these mounted runs of the tabs. */
   renderStrip: (segments: readonly TabStripSegment[]) => React.ReactNode
 }): React.JSX.Element {
+  const sortableIds = useMemo(
+    () => bundleSlots?.map((slot) => slot.id) ?? tabIds,
+    [tabIds, bundleSlots]
+  )
   const count = sortableIds.length
   const { range, focusedSlotId } = useTabStripWindowState(stripRef, count, subscribeToStripResize)
   const activeDragVisibleTabId = useActiveDragVisibleTabId()
@@ -34,7 +41,12 @@ export function WindowedTabStrip({
   )
   const tabStripWindow = useMemo(() => {
     if (range === null || indexBySortableId === null) {
-      return { segments: buildTabStripSegments(count, null, []), sortableIds }
+      return {
+        segments: buildTabStripSegments(count, null, []),
+        sortableIds: bundleSlots
+          ? bundleSlots.filter((slot) => !slot.header).map((slot) => slot.id)
+          : sortableIds
+      }
     }
     // Keep the active, dragged and focused tabs mounted wherever they sit in the order.
     const keptIndices = [activeVisibleTabId, activeDragVisibleTabId, focusedSlotId].flatMap(
@@ -45,10 +57,15 @@ export function WindowedTabStrip({
     )
     const segments = buildTabStripSegments(count, range, keptIndices)
     const mountedIds = segments.flatMap((segment) =>
-      segment.kind === 'tabs' ? sortableIds.slice(segment.start, segment.end) : []
+      segment.kind === 'tabs'
+        ? sortableIds
+            .slice(segment.start, segment.end)
+            .filter((_, index) => !bundleSlots?.[segment.start + index]?.header)
+        : []
     )
     return { segments, sortableIds: mountedIds }
   }, [
+    bundleSlots,
     activeDragVisibleTabId,
     activeVisibleTabId,
     count,

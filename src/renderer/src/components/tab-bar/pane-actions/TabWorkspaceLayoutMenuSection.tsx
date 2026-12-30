@@ -1,3 +1,4 @@
+import { TabBundleMenuItems } from '../bundles/TabBundleControls'
 import {
   ContextMenuSeparator,
   ContextMenuSub,
@@ -77,12 +78,13 @@ export function TabWorkspaceLayoutMenuSection({
     windowModel !== null && (windowModel.canMoveToNewWindow || windowModel.destinations.length > 0)
   const worktreeId = workspaceTabMayLeave(unifiedTabId, groupId)
   if (!canMoveToSplit && !hasWindowItems && !worktreeId) {
-    return null
+    return <TabBundleMenuItems id={unifiedTabId} />
   }
 
   return (
     <>
       {leadingSeparator ? <ContextMenuSeparator /> : null}
+      <TabBundleMenuItems id={unifiedTabId} />
       {canMoveToSplit ? (
         <ContextMenuSub>
           <ContextMenuSubTrigger className="[&>svg:last-child]:size-3.5">

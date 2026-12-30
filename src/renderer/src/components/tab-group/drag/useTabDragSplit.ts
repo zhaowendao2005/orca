@@ -1,3 +1,4 @@
+import { dropOnBundle } from '../../tab-bar/bundles/tab-bundle-drop'
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
 import {
   type CollisionDetection,
@@ -116,7 +117,7 @@ export function useTabDragSplit({
   // Why memoized: fresh options rebuild every tab's drag listeners and wake every tab through dnd-kit's context.
   const pointerSensorOptions = useMemo<TabDragPointerSensorOptions>(
     () => ({
-      onWindowDrop: dropTab,
+      onWindowDrop: (event, data) => dropTab(event, data) || dropOnBundle(event, data),
       onPointerMove: followTab,
       activationConstraint: { distance: activationDistance },
       ...(holdDragEnd ? { onHoldEnd: holdDragEnd } : {})
