@@ -63,6 +63,7 @@ import { ElectronAppEnvironment } from '../host/electron-app-environment'
 import { installMainProcessTreeHooks } from '../pty/process-retirement/main-process-tree-hooks'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { ElectronSecretStore } from '../host/electron-secret-store'
+import { requireSettledUpdate } from '../updater/personal/personal-update-guard'
 import { selectLinuxKeyringBackend } from './linux-runtime/select-linux-keyring-backend'
 import {
   configurePersonalEdition,
@@ -293,6 +294,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     return false
   }
   getPersonalHandoff()?.assertOwnership()
+  if (getPersonalEdition() && process.platform === 'darwin') {
+    requireSettledUpdate(getPersonalHandoff()?.development ?? app.getPath('userData'))
+  }
   state.profileStateAdmission = acquireProfileStateRuntimeAdmission(getCanonicalUserDataPath())
   // Renderer and worker defaults must be fixed before any session exists.
   initializeBrowserProcessUserAgent(
