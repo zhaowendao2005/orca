@@ -1,0 +1,1346 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>主聊天 · Orca 右栏图标菜单演示</title>
+<style>
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --popover: #ffffff;
+  --muted-foreground: #667085;
+  --accent: #f3f5f8;
+  --border: #e4e7ec;
+  --ring: #257de0;
+  --shell-frame: #f6f7f9;
+  --contrast: 13%;
+  --shadow-floating: 0 10px 24px rgb(15 23 42 / .14);
+  --blue: #257de0;
+  --blue-strong: #175fc0;
+  --blue-deep: #0f4694;
+  --blue-soft: #edf5ff;
+  --blue-soft-2: #dfeeff;
+  --blue-border: #bdd9fb;
+  --drawer-shadow: 0 10px 24px -8px rgb(15 23 42 / .14);
+  --scrim: rgb(15 23 42 / .05);
+  --tip-bg: #18181b;
+  --tip-fg: #fafafa;
+  --violet: #6a4ce2;
+  --green: #00b894;
+  --pink: #ee7fac;
+  --orange: #f47230;
+  --gold: #f2a600;
+  --tab-active: color-mix(in srgb, var(--foreground) var(--contrast), var(--background));
+  --quiet: color-mix(in srgb, var(--foreground) 3.5%, var(--background));
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0c0e12;
+  --foreground: #eef2f6;
+  --popover: #141820;
+  --muted-foreground: #98a2b3;
+  --accent: #222936;
+  --border: rgb(255 255 255 / .11);
+  --ring: #529ef5;
+  --shell-frame: #13171f;
+  --contrast: 18%;
+  --shadow-floating: 0 12px 28px rgb(0 0 0 / .48);
+  --blue: #4c9af4;
+  --blue-strong: #7cb6ff;
+  --blue-deep: #b3d5ff;
+  --blue-soft: rgb(37 125 224 / .19);
+  --blue-soft-2: rgb(37 125 224 / .28);
+  --blue-border: rgb(76 154 244 / .36);
+  --drawer-shadow: 0 14px 28px -6px rgb(0 0 0 / .55);
+  --scrim: rgb(0 0 0 / .32);
+  --tip-bg: #27272a;
+  --tip-fg: #fafafa;
+  --quiet: rgb(255 255 255 / .04);
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 13px/1.55 Geist, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--background);
+  color: var(--foreground);
+  overflow: hidden;
+}
+body.dragging-tool, body.dragging-tool * {
+  user-select: none !important;
+  cursor: grabbing !important;
+}
+body.resizing-aside, body.resizing-aside * {
+  user-select: none !important;
+  cursor: col-resize !important;
+}
+button, input { color: inherit; background: transparent; font: inherit; border: 0; }
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+button:hover { background: var(--accent); color: var(--foreground); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+button[disabled] { opacity: .45; cursor: default; }
+[hidden] { display: none !important; }
+svg { display: block; width: 15px; height: 15px; flex: none; }
+h1, h2, p { margin: 0; }
+small, .dim { color: var(--muted-foreground); font-size: 12px; }
+header, nav, footer, .row, .bundle, .pill, .tools, .palette, .badges { display: flex; align-items: center; }
+
+#shell { display: flex; height: calc(100dvh - 28px); }
+main, aside { min-width: 0; display: flex; flex-direction: column; background: var(--background); }
+main { flex: 1; }
+aside {
+  width: clamp(248px, 31vw, 680px);
+  border-left: 1px solid var(--border);
+  position: relative;
+  flex: none;
+}
+
+.aside-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  z-index: 12;
+  cursor: col-resize;
+}
+.aside-resizer:hover::after, body.resizing-aside .aside-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background: var(--blue);
+  opacity: .5;
+}
+
+header {
+  height: 36px;
+  flex: none;
+  padding: 0 6px;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+nav { min-width: 0; gap: 6px; overflow: auto; scrollbar-width: none; height: 100%; }
+nav::-webkit-scrollbar { display: none; }
+nav > * { flex: none; }
+
+.pill { border-radius: 6px; position: relative; height: 26px; color: var(--muted-foreground); }
+.pill:hover { background: var(--accent); }
+.current, .current:hover { background: var(--tab-active); color: var(--foreground); font-weight: 500; }
+.pill .tab { min-width: 94px; max-width: 148px; padding: 0 7px; justify-content: flex-start; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tab:hover { background: transparent; }
+.dismiss { width: 20px; min-height: 20px; padding: 0; opacity: 0; margin-right: 2px; }
+.dismiss svg { width: 12px; }
+.pill:is(:hover, :focus-within) .dismiss, .current .dismiss { opacity: 1; }
+.dismiss:hover { background: color-mix(in srgb, var(--foreground) 9%, transparent); }
+
+.bundle { height: 100%; gap: 4px; position: relative; }
+.bundle:before { content: ""; position: absolute; left: 1px; right: 1px; top: 0; height: 2px; background: var(--tone); border-radius: 4px; }
+.group {
+  gap: 3px; max-width: 145px; height: 21px; min-height: 21px; font-weight: 600;
+  padding: 0 6px 0 3px; border-radius: 5px;
+  background: color-mix(in srgb, var(--tone) 20%, var(--background));
+  color: color-mix(in srgb, var(--tone) 62%, var(--foreground));
+}
+.group:hover { background: color-mix(in srgb, var(--tone) 30%, var(--background)); }
+.group svg { width: 13px; height: 13px; }
+.counter { font-size: 11px; font-variant-numeric: tabular-nums; margin-left: 3px; }
+.icon { width: 28px; flex: none; padding: 0; color: var(--muted-foreground); }
+.grow { flex: 1; }
+
+/* Right toolbar */
+aside header, .dock { background: var(--shell-frame); }
+aside header { position: relative; z-index: 6; }
+
+.launch {
+  color: var(--foreground);
+  position: relative;
+  border-radius: 6px;
+}
+.launch svg { width: 17px; height: 17px; }
+.launch:hover { background: var(--accent); color: var(--foreground); }
+.launch[aria-expanded="true"], .launch[aria-expanded="true"]:hover {
+  background: var(--tab-active);
+  color: var(--foreground);
+}
+
+.divide { flex: none; background: var(--border); height: 16px; width: 1px; }
+
+.tools {
+  gap: 2px;
+  min-width: 48px;
+  min-height: 28px;
+  flex: 1;
+  overflow: hidden;
+}
+.tools button {
+  padding: 0 7px;
+  color: var(--muted-foreground);
+  height: 28px;
+  min-width: 28px;
+  border-radius: 6px;
+  flex: none;
+}
+.tools button:hover { background: var(--accent); color: var(--foreground); }
+.tools svg { width: 15px; height: 15px; }
+.tools .picked, .tools .picked:hover {
+  background: var(--tab-active);
+  color: var(--foreground);
+  font-weight: 500;
+}
+.tools .picked svg { color: var(--foreground); }
+.tools button.is-drag-source { opacity: .25; }
+
+/* Simple 2px vertical insertion line */
+.drop-line {
+  position: fixed;
+  z-index: 40;
+  width: 2px;
+  height: 20px;
+  border-radius: 1px;
+  background: var(--foreground);
+  pointer-events: none;
+  transform: translate(-1px, -50%);
+}
+
+/* Quiet icon-only drag ghost */
+.drag-ghost {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--shell-frame);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 16px rgb(15 23 42 / .16);
+  opacity: .94;
+  transform: translate(-50%, -50%);
+}
+.drag-ghost svg { width: 17px; height: 17px; }
+
+.dock { display: flex; align-items: center; gap: 2px; border-left: 1px solid var(--border); padding: 0 5px; height: 100%; margin-right: -6px; }
+
+/* Main canvas */
+#canvas { min-height: 0; overflow: auto; flex: 1; display: flex; flex-direction: column; padding: 0 20px; }
+.scroll { flex: 1; min-height: 0; overflow: auto; padding: 20px 0; }
+.article { max-width: 736px; margin: 0 auto; font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
+.bubble { background: var(--quiet); padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 20px; }
+.speaker { display: flex; align-items: center; gap: 7px; font-size: 13px; margin-bottom: 10px; }
+.speaker svg, .bot { color: var(--blue); }
+.article h2 { font-size: 15px; margin: 18px 0 4px; }
+.article p + p { margin-top: 8px; }
+.article code { font: 12px var(--mono); background: var(--accent); padding: 2px 5px; border-radius: 4px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0; }
+.actions button { font-size: 12px; height: 28px; border: 1px solid var(--border); padding: 0 10px; }
+.actions button.accent-btn {
+  background: var(--blue-soft);
+  border-color: var(--blue-border);
+  color: var(--blue-strong);
+  font-weight: 500;
+}
+.hint { border-top: 1px solid var(--border); padding-top: 10px; }
+
+/* Right panel body + Seamless edge-to-edge overlay drawer */
+.aside-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+#panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 24px;
+}
+#panel h1 { font-size: 15px; gap: 9px; display: flex; align-items: center; }
+#panel h1 svg { width: 20px; height: 20px; color: var(--foreground); }
+.tag { font-size: 11px; font-weight: 500; background: var(--accent); color: var(--muted-foreground); border-radius: 5px; padding: 1px 6px; }
+.badges { gap: 16px; margin: 14px 0; }
+.data { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-bottom: 1px solid var(--border); }
+.data strong { font: 12px var(--mono); }
+.meter { background: var(--quiet); height: 6px; border-radius: 8px; display: flex; overflow: hidden; margin: 12px 0; }
+.meter span { background: var(--tone); width: var(--w); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tone); flex: none; }
+
+.drawer-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.aside-body.drawer-open .drawer-scrim {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drawer-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 190ms cubic-bezier(.22, 1, .36, 1),
+    opacity 140ms ease;
+}
+.aside-body.drawer-open .drawer-sheet {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.drawer-clip {
+  overflow: hidden;
+  min-height: 0;
+}
+.drawer-surface {
+  width: 100%;
+  background: var(--shell-frame);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--drawer-shadow);
+  max-height: min(260px, calc(100dvh - 84px));
+  overflow-y: auto;
+  transition: background-color 140ms ease;
+}
+.drawer-surface.return-ready {
+  background: color-mix(in srgb, var(--foreground) 4%, var(--shell-frame));
+}
+
+.icon-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 10px;
+  min-height: 48px;
+}
+.icon-item {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: grab;
+  flex: none;
+  touch-action: none;
+}
+.icon-item svg { width: 17px; height: 17px; }
+.icon-item:hover, .icon-item:focus-visible {
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+}
+.icon-item:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.icon-item[aria-checked="true"], .icon-item[aria-checked="true"]:hover {
+  background: var(--tab-active);
+  color: var(--foreground);
+}
+.icon-item.is-drag-source { opacity: .25; }
+
+.strip-empty {
+  width: 100%;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+/* Minimal single-label tooltip */
+#tip {
+  position: fixed;
+  z-index: 35;
+  pointer-events: none;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: var(--tip-bg);
+  color: var(--tip-fg);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgb(0 0 0 / .2);
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+#tip.show { opacity: 1; }
+
+footer {
+  height: 28px;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  background: var(--shell-frame);
+  font-size: 11px;
+  color: var(--muted-foreground);
+  padding: 0 10px;
+  white-space: nowrap;
+}
+footer button { min-height: 22px; gap: 4px; font-size: 11px; }
+footer svg { width: 12px; height: 12px; }
+
+.float {
+  background: var(--popover);
+  border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent);
+  box-shadow: var(--shadow-floating);
+  border-radius: 10px;
+  position: fixed;
+  z-index: 20;
+  width: min(246px, calc(100vw - 16px));
+  overflow: auto;
+  padding: 5px;
+  max-height: calc(100dvh - 16px);
+}
+.float button:not(.icon, .swatch, .action) { justify-content: flex-start; width: 100%; min-height: 30px; gap: 9px; overflow: hidden; }
+.float hr { border: 0; border-top: 1px solid var(--border); margin: 5px 0; }
+.caption { display: block; color: var(--muted-foreground); padding: 4px 7px; font-size: 11px; }
+.form { padding: 8px; }
+.form input { display: block; border: 1px solid var(--border); border-radius: 6px; width: 100%; padding: 5px 8px; margin: 6px 0 12px; }
+.palette { gap: 5px; margin: 8px 0 14px; }
+.swatch { width: 26px; padding: 0; border-radius: 50%; background: var(--tone); border: 3px solid var(--popover); }
+.swatch[aria-pressed="true"] { outline: 1px solid var(--tone); outline-offset: 0; }
+.swatch:hover { background: var(--tone); opacity: .8; }
+.action { min-height: 28px; padding: 0 10px; }
+.primary, .primary:hover { background: var(--blue); color: #fff; }
+.end { justify-content: flex-end; gap: 6px; margin-top: 10px; }
+
+#toast {
+  position: fixed; left: 50%; bottom: 38px; transform: translateX(-50%);
+  max-width: 92vw; white-space: nowrap; padding: 6px 12px; font-size: 12px;
+  border-radius: 8px; border: 1px solid var(--border);
+  background: var(--popover); box-shadow: var(--shadow-floating); z-index: 45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer-scrim, .drawer-sheet, .drawer-surface, button, #tip { transition: none !important; }
+}
+@media (max-width: 820px) {
+  aside { position: fixed; top: 0; right: 0; bottom: 28px; width: min(400px, 100vw); z-index: 7; box-shadow: var(--shadow-floating); }
+  #canvas { padding: 0 14px; }
+  .article { font-size: 13px; }
+}
+</style>
+
+<div id="shell">
+  <main>
+    <header>
+      <nav id="strip" aria-label="主标签"></nav>
+      <button class="icon" id="add" aria-label="新建标签" title="新建标签"></button>
+      <div class="grow"></div>
+      <button class="icon" id="more" aria-label="管理标签和分组" title="管理标签和分组"></button>
+      <div id="dock" class="dock" hidden></div>
+    </header>
+    <div id="canvas"></div>
+  </main>
+  <aside id="aside" hidden>
+    <div class="aside-resizer" id="asideResizer" title="拖拽调节右栏宽度"></div>
+    <header id="toolbar"></header>
+    <div class="aside-body" id="asideBody">
+      <section id="panel" aria-live="polite"></section>
+      <div class="drawer-scrim" id="scrim" aria-hidden="true"></div>
+      <div class="drawer-sheet" id="drawer" role="menu" aria-label="切换右侧工具" aria-hidden="true">
+        <div class="drawer-clip">
+          <div class="drawer-surface" id="drawerSurface">
+            <div class="icon-strip" id="iconStrip"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<footer>
+  <span>Orca · 右栏图标菜单</span>
+  <span class="divide"></span>
+  <span id="total"></span>
+  <span class="divide"></span>
+  <span id="pinStat"></span>
+  <span class="grow"></span>
+  <button id="themeToggle">深色</button>
+  <button id="reset">重置示例</button>
+</footer>
+
+<div id="tip" role="tooltip" hidden></div>
+<div class="drop-line" id="dropLine" hidden></div>
+<div class="drag-ghost" id="dragGhost" hidden></div>
+<div class="float" id="pop" hidden></div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+'use strict'
+const $ = s => document.querySelector(s)
+const icons = {
+  switcher: 'M3 4h7v6H3z M14 4h7v6h-7z M3 14h7v6H3z M14 15l3.5 4 3.5-4',
+  side: 'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2 M15 5v14',
+  chat: 'M5 4h14q2 0 2 2v10q0 2-2 2H9l-6 4V6q0-2 2-2 M8 9h8 M8 13h5',
+  home: 'M3 10l9-7 9 7v10H3z M9 20v-7h6v7',
+  plug: 'M8 3v6m8-6v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v4',
+  users: 'M14 21v-2a6 6 0 0 0-12 0v2 M8 4a4 4 0 1 0 .1 0 M16 4q6 4 0 8m1 2q5 1 5 7',
+  files: 'M8 3h8l5 5v10H8z M16 3v5h5 M4 7H3v14h12',
+  gem: 'M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z',
+  bolt: 'M14 2 4 14h7l-1 8 10-12h-7z',
+  layers: 'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
+  token: 'M4 4h.2M9 4h.2M14 4h.2M19 4h.2 M4 9h.2M9 9h.2M14 9h.2M19 9h.2 M4 14h.2M9 14h.2M14 14h.2M19 14h.2 M4 19h.2M9 19h.2M14 19h.2M19 19h.2',
+  terminal: 'M4 5l7 7-7 7m9 0h7',
+  plus: 'M5 12h14M12 5v14',
+  close: 'M6 6l12 12M18 6 6 18',
+  down: 'M6 9l6 6 6-6',
+  right: 'M9 6l6 6-6 6',
+  edit: 'M4 16 17 3l4 4L8 20l-5 1z M14 6l4 4',
+  out: 'M12 5H4v14h8M9 12h12m-5-5 5 5-5 5',
+  undo: 'M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7',
+  more: 'M4 12h.2M12 12h.2M20 12h.2',
+  sun: 'M12 4v2m0 12v2M4 12h2m12 0h2M6.3 6.3l1.4 1.4m8.6 8.6 1.4 1.4M17.7 6.3l-1.4 1.4M7.7 16.3l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+  moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'
+}
+function icon(name, thin = false) {
+  const w = name === 'token' || name === 'more' ? (thin ? 3.2 : 3.5) : (thin ? 1.6 : 1.75)
+  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="' + (name === 'gem' ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"><path d="' + icons[name] + '"/></svg>'
+}
+const escapeHTML = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+const colors = { blue: '蓝色', violet: '紫色', green: '绿色', pink: '粉色', orange: '橙色', gold: '黄色' }
+const dot = color => '<span class="dot" style="--tone:var(--' + color + ')"></span>'
+
+const baseTools = [
+  { id: 'home',   label: '主页',         desc: '待处理任务与最近活动', rows: ['待处理', '今日完成', '最近活动', '工作区概览'] },
+  { id: 'plug',   label: '连接器',       desc: '本地工具与消息通知',   rows: ['本地工具', '工作区服务', '消息通知', 'MCP 端点'] },
+  { id: 'chat',   label: '聊天',         desc: '会话列表与快速切换',   rows: ['主聊天', '接口讨论', '发布检查', '架构复盘'] },
+  { id: 'users',  label: '成员',         desc: '项目成员与权限角色',   rows: ['项目所有者', '开发成员', '只读访客', '协作者权限'] },
+  { id: 'files',  label: '文件',         desc: '工作区目录与近期文档', rows: ['src/', 'README.md', 'PLAN.md', 'demo.html'] },
+  { id: 'gem',    label: 'Gemini 设置',  desc: '默认目录与并发策略',   rows: ['新任务默认目录', '不带目录', '自动并发', '上下文预算'] },
+  { id: 'bolt',   label: '快速启动',     desc: '常用命令与开发任务',   rows: ['开发服务器', '预览文档', '检查格式', '类型检查'] },
+  { id: 'layers', label: '子代理白名单', desc: '项目规则与模型目录',   rows: ['项目规则', '角色限制', '模型目录', '沙盒边界'] },
+  { id: 'token',  label: 'Token 监控',   desc: '今日用量 24,860 tokens', rows: ['主聊天', '接口讨论', '发布检查', '架构复盘', '构建日志', '代码审查'] }
+]
+const extraNames = [
+  '日志流', '性能分析', '断点调试', '环境变量', '构建缓存', '依赖树', 'Git 提交', '分支对比', 'Webhook', '定时任务',
+  '测试覆盖', '路由表', 'Mock 服务', '接口调试', 'SQL 查询', 'Redis 面板', '队列监控', '容器状态', '镜像仓库', '部署流水线',
+  '回滚记录', '告警规则', '错误追踪', '慢查询', '内存快照', 'CPU 火焰图', '网络抓包', '权限审计', '密钥管理', '配额统计',
+  '账单明细', '模型路由', '提示词库', '知识库', '向量索引', '评测集', '回放记录', '沙盒终端', '远程主机', '插件市场', '快捷键'
+]
+const iconPool = ['home', 'plug', 'chat', 'users', 'files', 'gem', 'bolt', 'layers', 'token', 'terminal']
+let mockCount = 9
+let tools = [...baseTools]
+function setToolCount(count) {
+  mockCount = count
+  if (count <= 9) {
+    tools = [...baseTools]
+  } else {
+    tools = [
+      ...baseTools,
+      ...extraNames.slice(0, count - 9).map((name, i) => ({
+        id: 'extra_' + (i + 1),
+        iconKey: iconPool[i % iconPool.length],
+        label: name,
+        desc: '模拟扩展工具 #' + (i + 10),
+        rows: [name + ' · 节点 A', name + ' · 节点 B', '最近记录']
+      }))
+    ]
+  }
+  const validIds = new Set(tools.map(t => t.id))
+  pinnedIds = pinnedIds.filter(id => validIds.has(id))
+  if (selectedIdx >= tools.length) selectedIdx = 0
+}
+
+const STORAGE_KEY = 'orca.rightDrawerDemo.state.v1'
+
+function loadPersistedState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return null
+    const validIds = new Set(tools.map(t => t.id))
+    const pinned = Array.isArray(parsed.pinnedIds)
+      ? [...new Set(parsed.pinnedIds.filter(id => validIds.has(id)))]
+      : []
+    const selectedId = validIds.has(parsed.selectedId) ? parsed.selectedId : 'token'
+    return { pinnedIds: pinned, selectedId }
+  } catch {
+    return null
+  }
+}
+
+function savePersistedState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      pinnedIds,
+      selectedId: tools[selectedIdx]?.id || 'token'
+    }))
+  } catch {}
+}
+
+function clearPersistedState() {
+  try { localStorage.removeItem(STORAGE_KEY) } catch {}
+}
+
+const media = matchMedia('(max-width:820px)')
+const pop = $('#pop')
+const strip = $('#strip')
+const canvas = $('#canvas')
+const aside = $('#aside')
+const asideBody = $('#asideBody')
+const drawer = $('#drawer')
+const drawerSurface = $('#drawerSurface')
+const iconStrip = $('#iconStrip')
+const scrim = $('#scrim')
+const tip = $('#tip')
+const dropLine = $('#dropLine')
+const dragGhost = $('#dragGhost')
+
+let tabs, groups, active, seq, selectedIdx, showSide, anchor, timer
+let pinnedIds = []
+let drawerOpen = false
+let theme = 'light'
+let dragState = null
+let tipTarget = null
+
+const members = id => tabs.filter(t => t.group === id)
+const tabBy = id => tabs.find(t => t.id === id)
+const groupBy = id => groups.find(g => g.id === id)
+const toolIndexById = id => tools.findIndex(t => t.id === id)
+
+function applyTheme(next) {
+  theme = next
+  document.documentElement.dataset.theme = theme
+  $('#themeToggle').innerHTML = icon(theme === 'dark' ? 'sun' : 'moon') + (theme === 'dark' ? '浅色' : '深色')
+}
+
+function reset(clearStorage = true) {
+  if (clearStorage) clearPersistedState()
+  const saved = clearStorage ? null : loadPersistedState()
+  tabs = [
+    { id: 1, title: '主聊天', icon: 'chat' },
+    { id: 2, title: '接口讨论', icon: 'chat', group: 7 },
+    { id: 3, title: 'PLAN.md', icon: 'files', group: 7 },
+    { id: 4, title: '发布检查', icon: 'terminal', group: 8 },
+    { id: 5, title: 'README.md', icon: 'files', group: 8 },
+    { id: 6, title: '终端', icon: 'terminal' }
+  ]
+  groups = [
+    { id: 7, title: '架构', color: 'blue' },
+    { id: 8, title: '交付', color: 'violet' }
+  ]
+  seq = 8
+  active = 1
+  selectedIdx = toolIndexById(saved?.selectedId || 'token')
+  if (selectedIdx < 0) selectedIdx = toolIndexById('token')
+  pinnedIds = saved ? saved.pinnedIds : []
+  showSide = !media.matches
+  aside.style.width = ''
+  clearTimeout(timer)
+  $('#toast').hidden = true
+  hideTip()
+  hidePop(false)
+  closeDrawer(false)
+  render()
+}
+
+function announce(text) {
+  clearTimeout(timer)
+  $('#toast').textContent = text
+  $('#toast').hidden = false
+  timer = setTimeout(() => ($('#toast').hidden = true), 2000)
+}
+
+function render(focus) {
+  groups = groups.filter(g => members(g.id).length)
+  function pill(t) {
+    const label = escapeHTML(t.title)
+    return '<div class="pill ' + (active === t.id ? 'current' : '') + '"><button class="tab" data-tab="' + t.id + '" aria-pressed="' + (active === t.id) + '">' + icon(t.icon) + '<span class="cut">' + label + '</span></button><button class="dismiss" aria-label="关闭 ' + label + '" data-close="' + t.id + '">' + icon('close') + '</button></div>'
+  }
+  strip.innerHTML = tabs.map(t => {
+    const g = groupBy(t.group)
+    if (!g) return pill(t)
+    const list = members(g.id)
+    if (list[0] !== t) return ''
+    const collapsed = !!g.fold
+    return '<div class="bundle" style="--tone:var(--' + g.color + ')"><button class="group" data-group="' + g.id + '" aria-expanded="' + !collapsed + '" title="' + escapeHTML(g.title) + ' · 右键管理">' + icon(collapsed ? 'right' : 'down') + '<span class="cut">' + escapeHTML(g.title) + '</span>' + (collapsed ? '<span class="counter">' + list.length + (list.includes(tabBy(active)) ? ' •' : '') + '</span>' : '') + '</button>' + (collapsed ? '' : list.map(pill).join('')) + '</div>'
+  }).join('')
+  $('#total').textContent = tabs.length + ' 个标签 · ' + groups.length + ' 个组'
+  const t = tabBy(active)
+  canvas.innerHTML = '<div class="scroll"><article class="article">' + (t ? content(t) : '<p>标签已全部关闭。</p><div class="actions"><button data-op="add">新建标签</button><button data-op="reset">重置示例</button></div>') + '</article></div>'
+  document.title = (t?.title || '空白') + ' · Orca 右栏图标菜单'
+  side(false)
+  if (focus) focusOn(focus)
+}
+
+function content(t) {
+  if (t.id !== 1) {
+    const sample = t.icon === 'terminal'
+      ? '<p><code>❯ git status --short</code></p><p><code> M PLAN.md</code></p>'
+      : t.icon === 'files'
+        ? '<p>记录本轮的接口与验收范围。先验证模型目录，再验证一次派发只收到一份结果。</p>'
+        : '<p>先从空目录运行，再用一个明确授权的示例目录验证文件访问。</p>'
+    return '<div class="speaker">' + icon(t.icon) + '<b>' + escapeHTML(t.title) + '</b><small>示例</small></div>' + sample + '<div class="actions"><button data-op="manage">管理当前标签</button></div>'
+  }
+  return '<div class="bubble">点击右栏首个图标展开工具菜单，按住任意图标即可在工具栏与菜单之间直接拖入或拖回。</div>' +
+    '<div class="speaker"><span class="bot">' + icon('chat') + '</span><b>主聊天</b><small>交互闭环</small></div>' +
+    '<p>初始时所有 9 个工具图标都收在下拉菜单里，工具栏为空。菜单紧贴工具栏下沿向下全宽覆盖，底下内容与滚动位置保持不动。</p>' +
+    '<h2>直接双向拖拽 + 持久化</h2>' +
+    '<p>从菜单<strong>拖到上方工具栏</strong>即固定并从菜单移出，支持按插入线任意排序；把工具栏上的图标<strong>拖回菜单里</strong>即取消固定、放回菜单。顺序与当前选中项均即时写入 <code>localStorage</code>，刷新页面自动恢复。</p>' +
+    '<div class="actions">' +
+      '<button data-op="tools" class="accent-btn">' + icon('switcher') + '开合工具菜单</button>' +
+      '<button data-op="toggle50">' + (mockCount === 50 ? '切回 9 个图标' : 'Mock 50 个图标') + '</button>' +
+      '<button data-op="resetPins">清空固定并重置持久化</button>' +
+    '</div>' +
+    '<div class="hint dim">悬停或键盘聚焦图标显示名称提示；拖动右栏左边缘可测试图标换行。</div>'
+}
+
+function focusOn(s) {
+  const target = $(s) || $('[data-tab="' + active + '"]') || $('#more')
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
+function renderToolbar() {
+  const launch = '<button class="icon launch" aria-label="切换右侧工具" aria-haspopup="menu" aria-expanded="' + (drawerOpen && showSide) + '">' + icon('switcher') + '</button>'
+  const toggle = '<button class="icon toggle" aria-label="' + (showSide ? '收起右侧栏' : '展开右侧栏') + '">' + icon('side') + '</button>'
+  $('#dock').hidden = showSide
+  $('#dock').innerHTML = showSide ? '' : launch + toggle
+
+  if (!showSide) {
+    $('#toolbar').innerHTML = ''
+    return
+  }
+  const pinnedBtns = pinnedIds.map(id => {
+    const idx = toolIndexById(id)
+    const t = tools[idx]
+    const isSel = idx === selectedIdx
+    return '<button type="button" data-bar-tool="' + id + '" class="' + (isSel ? 'picked' : '') + '" aria-label="' + escapeHTML(t.label) + '" aria-pressed="' + isSel + '">' +
+      icon(t.iconKey || t.id, true) + (isSel ? '<span>' + escapeHTML(t.label) + '</span>' : '') +
+    '</button>'
+  }).join('')
+
+  $('#toolbar').innerHTML =
+    launch +
+    '<span class="divide"></span>' +
+    '<div class="tools" id="toolBarList" role="toolbar" aria-label="已固定右侧工具">' + pinnedBtns + '</div>' +
+    toggle
+
+  $('#pinStat').textContent = '工具栏已固定 ' + pinnedIds.length + ' / ' + tools.length
+}
+
+function renderDrawerIcons() {
+  const menuTools = tools.filter(t => !pinnedIds.includes(t.id))
+  if (!menuTools.length) {
+    iconStrip.innerHTML = '<span class="strip-empty">全部工具已在上方工具栏 · 拖回此处可移出</span>'
+    return
+  }
+  iconStrip.innerHTML = menuTools.map(t => {
+    const idx = toolIndexById(t.id)
+    const isSel = idx === selectedIdx
+    return '<button type="button" class="icon-item" role="menuitemradio" data-drawer-tool="' + t.id + '" aria-label="' + escapeHTML(t.label) + '" aria-checked="' + isSel + '">' +
+      icon(t.iconKey || t.id, true) +
+    '</button>'
+  }).join('')
+}
+
+function side(preservePanelScroll = false) {
+  const prevScroll = preservePanelScroll ? $('#panel').scrollTop : 0
+  const item = tools[selectedIdx]
+  aside.hidden = !showSide
+  $('main').inert = media.matches && showSide
+  renderToolbar()
+
+  const isToken = item.id === 'token'
+  const tokenNums = ['14,420', '6,712', '3,728', '2,410', '1,390', '940']
+  const tokenTones = ['blue', 'violet', 'green', 'orange', 'pink', 'gold']
+  $('#panel').innerHTML =
+    '<h1>' + icon(item.iconKey || item.id) + escapeHTML(item.label) + ' <span class="tag">本地</span></h1>' +
+    (isToken
+      ? '<div class="badges"><b>会话</b><small>Orca</small><small>全局</small></div>' +
+        '<div class="bubble"><small>示例工作区</small><h2>主聊天</h2></div>' +
+        '<small>今日用量</small><h1>24,860 <small>tokens</small></h1>' +
+        '<div class="meter">' + [58, 27, 15].map((n, i) => '<span style="--tone:var(--' + ['blue', 'violet', 'green'][i] + ');--w:' + n + '%"></span>').join('') + '</div>'
+      : '<div class="badges dim">示例工作区 · ' + escapeHTML(item.desc) + '</div>') +
+    item.rows.map((r, i) =>
+      '<div class="data">' +
+        (isToken ? dot(tokenTones[i % tokenTones.length]) : icon(item.id)) +
+        '<span class="grow">' + escapeHTML(r) + '</span>' +
+        (isToken ? '<strong>' + tokenNums[i] + '</strong>' : '<small class="dim">正常</small>') +
+      '</div>'
+    ).join('') +
+    '<div class="badges dim">仅展示模拟数据 · 打开顶部菜单时此处内容与滚动位置保持静止</div>'
+
+  if (preservePanelScroll) $('#panel').scrollTop = prevScroll
+  if (drawerOpen) renderDrawerIcons()
+}
+
+/* Minimal tooltip: name only */
+function showTipFor(btn) {
+  if (!btn || dragState?.active) return
+  const toolId = btn.dataset.drawerTool || btn.dataset.barTool
+  let title = ''
+  if (toolId) title = tools[toolIndexById(toolId)]?.label || ''
+  else if (btn.matches('.launch')) title = drawerOpen ? '收起工具菜单' : '全部工具'
+  else if (btn.matches('.toggle')) title = showSide ? '收起右侧栏' : '展开右侧栏'
+  if (!title) return
+
+  tipTarget = btn
+  tip.textContent = title
+  tip.hidden = false
+  tip.classList.remove('show')
+
+  const r = btn.getBoundingClientRect()
+  const tw = tip.offsetWidth
+  const th = tip.offsetHeight
+  let left = Math.max(8, Math.min(r.left + r.width / 2 - tw / 2, innerWidth - tw - 8))
+  let top = r.bottom + 6
+  if (top + th > innerHeight - 8) top = r.top - th - 6
+  tip.style.left = Math.round(left) + 'px'
+  tip.style.top = Math.round(top) + 'px'
+  requestAnimationFrame(() => {
+    if (tipTarget === btn && !tip.hidden) tip.classList.add('show')
+  })
+}
+
+function hideTip() {
+  tipTarget = null
+  tip.classList.remove('show')
+  tip.hidden = true
+}
+
+function openDrawer(focusItem = true) {
+  hidePop(false)
+  if (!showSide) {
+    showSide = true
+    side(true)
+  }
+  drawerOpen = true
+  renderDrawerIcons()
+  asideBody.classList.add('drawer-open')
+  drawer.setAttribute('aria-hidden', 'false')
+  scrim.setAttribute('aria-hidden', 'false')
+  $('#toolbar .launch')?.setAttribute('aria-expanded', 'true')
+  if (focusItem) {
+    const target = iconStrip.querySelector('[aria-checked="true"]') || iconStrip.querySelector('[data-drawer-tool]')
+    target?.focus({ preventScroll: true })
+  }
+}
+
+function closeDrawer(restoreFocus = true) {
+  if (!drawerOpen) return
+  drawerOpen = false
+  hideTip()
+  drawerSurface.classList.remove('return-ready')
+  asideBody.classList.remove('drawer-open')
+  drawer.setAttribute('aria-hidden', 'true')
+  scrim.setAttribute('aria-hidden', 'true')
+  $('#toolbar .launch')?.setAttribute('aria-expanded', 'false')
+  if (restoreFocus) $('#toolbar .launch')?.focus({ preventScroll: true })
+}
+
+function toggleDrawer() {
+  if (drawerOpen && showSide) closeDrawer(true)
+  else openDrawer(true)
+}
+
+function selectToolById(id, fromDrawer = false) {
+  const idx = toolIndexById(id)
+  if (idx < 0) return
+  selectedIdx = idx
+  savePersistedState()
+  showSide = true
+  if (fromDrawer) closeDrawer(false)
+  side(false)
+}
+
+/* ================================================================
+   SIMPLE DIRECT DRAG LOOP
+   - Drag Menu -> Toolbar : pins at insertion line (removed from Menu)
+   - Drag Toolbar -> Toolbar : reorders at insertion line
+   - Drag Toolbar -> back down into Menu : removes from Toolbar (returns to Menu)
+   ================================================================ */
+function computeToolbarSlot(clientX, clientY, draggedId) {
+  const header = $('#toolbar')
+  const bar = $('#toolBarList')
+  if (!header || !bar) return null
+  const hr = header.getBoundingClientRect()
+  const launchRect = header.querySelector('.launch')?.getBoundingClientRect()
+  const toggleRect = header.querySelector('.toggle')?.getBoundingClientRect()
+
+  const minX = (launchRect ? launchRect.right + 6 : hr.left + 36)
+  const maxX = (toggleRect ? toggleRect.left - 6 : hr.right - 36)
+  const inToolbar = clientY >= hr.top - 12 && clientY <= hr.bottom + 8 && clientX >= minX - 8 && clientX <= maxX + 8
+  if (!inToolbar) return null
+
+  const btns = [...bar.querySelectorAll('button[data-bar-tool]')]
+  const filteredBtns = btns.filter(b => b.dataset.barTool !== draggedId)
+  const filteredIds = pinnedIds.filter(id => id !== draggedId)
+
+  let insertIdx = filteredIds.length
+  let lineX
+  if (!filteredBtns.length) {
+    lineX = minX + 4
+  } else {
+    lineX = filteredBtns[filteredBtns.length - 1].getBoundingClientRect().right + 2
+    for (let i = 0; i < filteredBtns.length; i++) {
+      const r = filteredBtns[i].getBoundingClientRect()
+      if (clientX < r.left + r.width / 2) {
+        insertIdx = i
+        lineX = i === 0 ? r.left - 2 : (filteredBtns[i - 1].getBoundingClientRect().right + r.left) / 2
+        break
+      }
+    }
+  }
+  return {
+    insertIdx,
+    lineX: Math.max(minX + 2, Math.min(lineX, maxX - 2)),
+    lineY: hr.top + hr.height / 2
+  }
+}
+
+function startToolPointerDown(e) {
+  if (e.button !== 0) return
+  const btn = e.target.closest('button[data-drawer-tool], button[data-bar-tool]')
+  if (!btn) return
+  const toolId = btn.dataset.drawerTool || btn.dataset.barTool
+  if (!toolId) return
+
+  dragState = {
+    toolId,
+    source: btn.dataset.drawerTool ? 'drawer' : 'toolbar',
+    btn,
+    pointerId: e.pointerId,
+    startX: e.clientX,
+    startY: e.clientY,
+    active: false,
+    openedDrawerForDrag: false,
+    slot: null,
+    returnToMenu: false
+  }
+}
+
+function onPointerMove(e) {
+  if (!dragState || e.pointerId !== dragState.pointerId) return
+  if (!dragState.active) {
+    if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) < 5) return
+    dragState.active = true
+    hideTip()
+    document.body.classList.add('dragging-tool')
+    dragState.btn.classList.add('is-drag-source')
+    const iconName = tools[toolIndexById(dragState.toolId)]?.iconKey || dragState.toolId
+    dragGhost.innerHTML = icon(iconName, true)
+    dragGhost.hidden = false
+  }
+
+  dragGhost.style.left = e.clientX + 'px'
+  dragGhost.style.top = e.clientY + 'px'
+
+  const hr = $('#toolbar')?.getBoundingClientRect()
+  // If dragging a toolbar icon downward, open the menu so dragging back into it is direct & visible
+  if (dragState.source === 'toolbar' && !drawerOpen && hr && e.clientY > hr.bottom + 4) {
+    dragState.openedDrawerForDrag = true
+    openDrawer(false)
+  }
+
+  const slot = computeToolbarSlot(e.clientX, e.clientY, dragState.toolId)
+  dragState.slot = slot
+
+  const asideRect = aside.getBoundingClientRect()
+  const overMenuZone = hr && e.clientX >= asideRect.left && e.clientX <= asideRect.right && e.clientY > hr.bottom + 8
+  dragState.returnToMenu = Boolean(dragState.source === 'toolbar' && !slot && overMenuZone)
+
+  if (slot) {
+    dropLine.hidden = false
+    dropLine.style.left = Math.round(slot.lineX) + 'px'
+    dropLine.style.top = Math.round(slot.lineY) + 'px'
+  } else {
+    dropLine.hidden = true
+  }
+  drawerSurface.classList.toggle('return-ready', dragState.returnToMenu)
+}
+
+function finishDrag(cancel = false) {
+  if (!dragState) return
+  const st = dragState
+  dragState = null
+
+  document.body.classList.remove('dragging-tool')
+  st.btn?.classList.remove('is-drag-source')
+  drawerSurface.classList.remove('return-ready')
+  dropLine.hidden = true
+  dragGhost.hidden = true
+
+  if (!st.active) {
+    if (!cancel) selectToolById(st.toolId, st.source === 'drawer')
+    return
+  }
+
+  if (cancel) {
+    if (st.openedDrawerForDrag) closeDrawer(false)
+    return
+  }
+
+  if (st.slot) {
+    const next = pinnedIds.filter(id => id !== st.toolId)
+    const idx = Math.max(0, Math.min(st.slot.insertIdx, next.length))
+    next.splice(idx, 0, st.toolId)
+    pinnedIds = next
+    savePersistedState()
+    renderToolbar()
+    if (drawerOpen) renderDrawerIcons()
+  } else if (st.returnToMenu) {
+    pinnedIds = pinnedIds.filter(id => id !== st.toolId)
+    savePersistedState()
+    renderToolbar()
+    if (drawerOpen) renderDrawerIcons()
+  } else if (st.openedDrawerForDrag) {
+    closeDrawer(false)
+  }
+}
+
+/* Aside width resizer */
+let resizeStart = null
+$('#asideResizer').addEventListener('pointerdown', e => {
+  if (e.button !== 0) return
+  e.preventDefault()
+  resizeStart = { startX: e.clientX, startW: aside.getBoundingClientRect().width }
+  document.body.classList.add('resizing-aside')
+})
+document.addEventListener('pointermove', e => {
+  if (resizeStart) {
+    aside.style.width = Math.round(Math.max(220, Math.min(680, resizeStart.startW + (resizeStart.startX - e.clientX)))) + 'px'
+    return
+  }
+  onPointerMove(e)
+})
+document.addEventListener('pointerup', e => {
+  if (resizeStart) {
+    resizeStart = null
+    document.body.classList.remove('resizing-aside')
+    return
+  }
+  if (dragState && e.pointerId === dragState.pointerId) finishDrag(false)
+})
+document.addEventListener('pointercancel', e => {
+  if (resizeStart) {
+    resizeStart = null
+    document.body.classList.remove('resizing-aside')
+  }
+  if (dragState && e.pointerId === dragState.pointerId) finishDrag(true)
+})
+
+/* Tab / group context menus preserved from demo.html */
+function hidePop(restore = true) {
+  if (pop.hidden) return
+  pop.hidden = true
+  pop.innerHTML = ''
+  pop.className = 'float'
+  if (restore && anchor?.isConnected) anchor.focus({ preventScroll: true })
+}
+function openAt(el, html, name, kind = 'menu', point) {
+  closeDrawer(false)
+  anchor = el
+  pop.hidden = false
+  pop.className = 'float ' + kind
+  pop.setAttribute('role', kind === 'formBox' ? 'dialog' : 'menu')
+  pop.setAttribute('aria-label', name)
+  pop.innerHTML = html
+  const r = el.getBoundingClientRect()
+  const x = point?.clientX ?? r.left
+  const y = point?.clientY ?? r.bottom + 6
+  pop.style.left = Math.max(8, Math.min(x, innerWidth - pop.offsetWidth - 8)) + 'px'
+  pop.style.top = Math.max(8, Math.min(y, innerHeight - pop.offsetHeight - 8)) + 'px'
+  const first = pop.querySelector('input, [aria-checked=true], [data-initial]') || pop.querySelector('button')
+  first?.focus({ preventScroll: true })
+  if (first?.tagName === 'INPUT') first.select()
+}
+function item(op, img, text, id = '') {
+  return '<button role="menuitem" data-op="' + op + '" data-id="' + id + '">' + (img.startsWith('tone-') ? dot(img.slice(5)) : icon(img)) + '<span class="cut">' + escapeHTML(text) + '</span></button>'
+}
+const caption = text => '<span class="caption">' + escapeHTML(text) + '</span>'
+let subject
+function menu(el, point) {
+  const t = tabBy(Number(el.dataset.tab)), g = groupBy(Number(el.dataset.group))
+  subject = t || g
+  if (!subject) return
+  if (t) {
+    const others = groups.filter(a => a.id !== t.group)
+    openAt(el, caption(t.title) + item('create', 'plus', '新建标签组') +
+      (others.length ? '<hr>' + caption('移至组') + others.map(a => item('move', 'tone-' + a.color, a.title, a.id)).join('') : '') +
+      (t.group ? '<hr>' + item('leave', 'out', '移出分组') : '') +
+      '<hr>' + item('close', 'close', '关闭标签'), '标签菜单', 'menu', point)
+  } else {
+    const count = members(g.id).length
+    openAt(el, caption(g.title + ' · ' + count + ' 个标签') + item('edit', 'edit', '重命名和改色') +
+      item('fold', g.fold ? 'down' : 'right', g.fold ? '展开组' : '折叠组') +
+      item('append', 'plus', '在组内新建标签') + '<hr>' +
+      item('dissolve', 'out', '解除分组，保留标签') + item('confirm', 'close', '关闭组内 ' + count + ' 个标签…'), '组菜单', 'menu', point)
+  }
+}
+function edit(create) {
+  const title = create ? '新建标签组' : '重命名和改色'
+  let color = create ? (Object.keys(colors).find(k => !groups.some(g => g.color === k)) || 'blue') : subject.color
+  openAt(anchor, '<form class="form"><label for="name"><b>' + title + '</b></label><input id="name" maxlength="24" required autocomplete="off" placeholder="组名" value="' + (create ? '' : escapeHTML(subject.title)) + '"><small>分组颜色</small><div class="palette">' +
+    Object.entries(colors).map(([k, n]) => '<button type="button" class="swatch" data-color="' + k + '" aria-label="' + n + '" title="' + n + '" style="--tone:var(--' + k + ')" aria-pressed="' + (color === k) + '"></button>').join('') +
+    '</div><small id="error" role="alert"></small><div class="row end"><button class="action" type="button" data-op="cancel">取消</button><button class="action primary">' + (create ? '创建' : '保存') + '</button></div></form>', title, 'formBox')
+  $('.palette').onclick = e => {
+    const chip = e.target.closest('[data-color]')
+    if (!chip) return
+    color = chip.dataset.color
+    for (const b of $('.palette').children) b.setAttribute('aria-pressed', b === chip)
+  }
+  $('.form').onsubmit = e => {
+    e.preventDefault()
+    const name = $('#name').value.trim()
+    if (!name || groups.some(g => g.title === name && (create || subject !== g))) {
+      $('#error').textContent = name ? '组名已存在，请换一个名字。' : '请输入组名。'
+      $('#name').focus()
+      return
+    }
+    hidePop(false)
+    if (create) {
+      const g = { id: ++seq, title: name, color }
+      groups.push(g); move(subject, g)
+    } else {
+      Object.assign(subject, { title: name, color }); render('[data-group="' + subject.id + '"]')
+    }
+  }
+}
+function move(t, g) {
+  const old = t.group
+  const original = tabs.indexOf(t)
+  tabs = tabs.filter(a => a !== t)
+  const last = g || old ? members(g?.id ?? old).at(-1) : null
+  const pos = last ? tabs.indexOf(last) + 1 : original
+  t.group = g?.id
+  if (g) g.fold = false
+  tabs.splice(pos, 0, t)
+  active = t.id
+  render('[data-tab="' + active + '"]')
+}
+function remove(list) {
+  const index = tabs.indexOf(list[0])
+  tabs = tabs.filter(t => !list.includes(t))
+  if (!tabBy(active)) active = (tabs[index] || tabs.at(-1))?.id
+  const g = groupBy(tabBy(active)?.group)
+  render(g?.fold ? '[data-group="' + g.id + '"]' : '[data-tab="' + active + '"]')
+  announce('已关闭 ' + list.length + ' 个示例标签')
+}
+function add(g) {
+  const t = { id: ++seq, title: '新标签 ' + (seq - 8), icon: 'chat' }
+  tabs.push(t)
+  move(t, g)
+}
+function fold(g) { g.fold = !g.fold; render('[data-group="' + g.id + '"]') }
+function choose(t) {
+  const g = groupBy(t.group)
+  if (g) g.fold = false
+  active = t.id
+  render('[data-tab="' + active + '"]')
+}
+function overview() {
+  openAt($('#more'), (groups.length ? caption('管理分组') + groups.map(g => item('groupmenu', 'tone-' + g.color, g.title, g.id)).join('') + '<hr>' : '') +
+    caption('所有标签') + tabs.map(t => item('select', t.icon, t.title, t.id)).join('') + '<hr>' +
+    (tabs.length ? item('manage', 'layers', '管理当前标签') : '') + item('add', 'plus', '新建标签'), '管理标签和分组')
+}
+function manage() {
+  const t = tabBy(active)
+  if (!t) return
+  const g = groupBy(t.group)
+  if (g?.fold) choose(t)
+  const target = $('[data-tab="' + active + '"]')
+  target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  menu(target)
+}
+function action(op, id) {
+  if (op === 'cancel') return hidePop()
+  if (op === 'tools') return toggleDrawer()
+  if (op === 'toggle50') {
+    setToolCount(mockCount === 50 ? 9 : 50)
+    render()
+    if (!drawerOpen) openDrawer(false)
+    return
+  }
+  if (op === 'resetPins') {
+    pinnedIds = []
+    clearPersistedState()
+    renderToolbar()
+    if (drawerOpen) renderDrawerIcons()
+    announce('已清空工具栏固定并重置持久化')
+    return
+  }
+  if (op === 'create' || op === 'edit') return edit(op === 'create')
+  if (op === 'confirm') {
+    const list = members(subject.id)
+    return openAt(anchor, '<div class="form"><b>关闭「' + escapeHTML(subject.title) + '」？</b><p style="margin-top:8px">将关闭 ' + list.length + ' 个标签。只想移除组名和颜色，请选择「解除分组」。</p><small>' + list.map(t => escapeHTML(t.title)).join('、') + '</small><div class="row end"><button class="action" data-op="cancel">取消</button><button class="action primary" data-op="closegroup">关闭组</button></div></div>', '确认关闭组', 'formBox')
+  }
+  hidePop(false)
+  switch (op) {
+    case 'manage': return manage()
+    case 'select': return choose(tabBy(id))
+    case 'groupmenu': {
+      const el = $('[data-group="' + id + '"]')
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      return menu(el)
+    }
+    case 'add': return add()
+    case 'append': return add(subject)
+    case 'reset': return reset()
+    case 'fold': return fold(subject)
+    case 'leave': return move(subject)
+    case 'move': return move(subject, groupBy(id))
+    case 'close': return remove([subject])
+    case 'closegroup': return remove(members(subject.id))
+    case 'dissolve': {
+      const list = members(subject.id)
+      list.forEach(t => delete t.group)
+      render('[data-tab="' + list[0].id + '"]')
+      announce('已解除分组，保留 ' + list.length + ' 个标签')
+    }
+  }
+}
+
+$('#more').innerHTML = icon('more'); $('#more').onclick = overview
+$('#add').innerHTML = icon('plus'); $('#add').onclick = () => add()
+$('#reset').innerHTML = icon('undo') + '重置示例'; $('#reset').onclick = () => reset(true)
+$('#themeToggle').onclick = () => applyTheme(theme === 'dark' ? 'light' : 'dark')
+scrim.addEventListener('pointerdown', () => closeDrawer(false))
+
+aside.addEventListener('pointerdown', startToolPointerDown)
+aside.addEventListener('pointerover', e => {
+  const btn = e.target.closest('button[data-drawer-tool], button[data-bar-tool], .launch, .toggle')
+  if (btn && btn !== tipTarget) showTipFor(btn)
+})
+aside.addEventListener('pointerout', e => {
+  if (!tipTarget) return
+  if (!e.relatedTarget || !tipTarget.contains(e.relatedTarget)) hideTip()
+})
+aside.addEventListener('focusin', e => {
+  const btn = e.target.closest('button[data-drawer-tool], button[data-bar-tool], .launch, .toggle')
+  if (btn) showTipFor(btn)
+})
+aside.addEventListener('focusout', e => {
+  if (!aside.contains(e.relatedTarget)) hideTip()
+  else if (!e.relatedTarget?.closest('button[data-drawer-tool], button[data-bar-tool], .launch, .toggle')) hideTip()
+})
+
+document.addEventListener('pointerdown', e => {
+  if (!pop.hidden && !pop.contains(e.target)) hidePop(false)
+  if (drawerOpen) {
+    const insideDrawer = drawer.contains(e.target)
+    const insideToolbar = $('#toolbar')?.contains(e.target)
+    const onControl = e.target.closest('.launch, [data-op="tools"], [data-op="resetPins"], #asideResizer, #themeToggle')
+    if (!insideDrawer && !insideToolbar && !onControl) closeDrawer(false)
+  }
+})
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button')
+  if (!b) return
+  if ((b.dataset.drawerTool || b.dataset.barTool) && e.detail > 0) return
+  if (b.dataset.drawerTool) return selectToolById(b.dataset.drawerTool, true)
+  if (b.dataset.barTool) return selectToolById(b.dataset.barTool, false)
+
+  const d = b.dataset
+  if (b.matches('.launch')) return toggleDrawer()
+  if (b.matches('.toggle')) {
+    hidePop(false)
+    closeDrawer(false)
+    showSide = !showSide
+    side()
+    return focusOn('.toggle')
+  }
+  if (d.op) return action(d.op, Number(d.id))
+  if (d.tab) return choose(tabBy(Number(d.tab)))
+  if (d.close) return remove([tabBy(Number(d.close))])
+  if (d.group) return fold(groupBy(Number(d.group)))
+})
+
+strip.addEventListener('contextmenu', e => {
+  const target = e.target.closest('[data-tab],[data-group]') || e.target.closest('.pill')?.querySelector('.tab')
+  if (target) { e.preventDefault(); hidePop(false); menu(target, e) }
+})
+strip.addEventListener('wheel', e => {
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); strip.scrollLeft += e.deltaY }
+}, { passive: false })
+
+document.addEventListener('keydown', e => {
+  if (e.isComposing) return
+  const key = e.key
+  if (key === 'Escape') {
+    if (dragState?.active) { e.preventDefault(); finishDrag(true); return }
+    if (!pop.hidden) { e.preventDefault(); hidePop(); return }
+    if (drawerOpen) { e.preventDefault(); closeDrawer(true); return }
+    if (showSide && (media.matches || aside.contains(e.target))) {
+      showSide = false; side(); focusOn('.launch')
+    }
+    return
+  }
+  const target = e.target.closest('[data-tab],[data-group]')
+  if (target && (key === 'ContextMenu' || (e.shiftKey && key === 'F10'))) {
+    e.preventDefault(); return menu(target)
+  }
+  if (key === 'ArrowDown' && e.target.closest('.launch')) {
+    e.preventDefault(); return openDrawer(true)
+  }
+  if (drawerOpen && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) {
+    const items = [...iconStrip.querySelectorAll('[data-drawer-tool]')]
+    if (!items.length) return
+    const i = items.indexOf(document.activeElement)
+    let next
+    if (i === -1) next = key === 'ArrowUp' ? items.length - 1 : 0
+    else if (key === 'Home') next = 0
+    else if (key === 'End') next = items.length - 1
+    else if (key === 'ArrowRight' || key === 'ArrowDown') next = (i + 1) % items.length
+    else next = (i - 1 + items.length) % items.length
+    e.preventDefault()
+    items[next]?.focus({ preventScroll: true })
+    return
+  }
+  if (!pop.hidden && key === 'Tab') {
+    const controls = [...pop.querySelectorAll('button,input')]
+    const i = controls.indexOf(e.target)
+    e.preventDefault()
+    controls[(i + (e.shiftKey ? -1 : 1) + controls.length) % controls.length].focus()
+  }
+})
+
+media.addEventListener('change', () => { showSide = !media.matches; side() })
+
+applyTheme(new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light')
+const params = new URLSearchParams(location.search)
+if (Number(params.get('count')) === 50) setToolCount(50)
+reset(false)
+const qw = Number(params.get('width') || 0)
+if (qw >= 220 && qw <= 680) aside.style.width = qw + 'px'
+if (params.get('open') === '1') openDrawer(false)
+</script>
+</html>
