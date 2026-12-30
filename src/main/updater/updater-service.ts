@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import { personalDesktopUpdatesAreDisabled } from '../startup/profile-startup/personal-edition'
 import type {
   InstallReadiness,
   LinuxPackageInstallInstructions,
@@ -39,21 +40,34 @@ export function getUpdateStatus(): UpdateStatus {
 }
 
 export function getRemoteServerUpdateSupport(): RemoteServerUpdateSupport {
+  if (personalDesktopUpdatesAreDisabled()) {
+    return {
+      installMode: 'interactive',
+      automatic: false,
+      reason: 'updater-unavailable',
+      manualOnly: true
+    }
+  }
   return updater.getRemoteServerUpdateSupport()
 }
 
 export function getRemoteServerUpdaterSnapshot(runtimeId: string): RemoteServerUpdaterSnapshot {
-  return updater.getRemoteServerUpdaterSnapshot(runtimeId)
+  const snapshot = updater.getRemoteServerUpdaterSnapshot(runtimeId)
+  return personalDesktopUpdatesAreDisabled()
+    ? { ...snapshot, support: getRemoteServerUpdateSupport() }
+    : snapshot
 }
 
 export function checkForRemoteServerUpdate(
   runtimeId: string,
   options?: UpdateCheckOptions
 ): RemoteServerUpdaterSnapshot {
+  if (personalDesktopUpdatesAreDisabled()) return getRemoteServerUpdaterSnapshot(runtimeId)
   return updater.checkForRemoteServerUpdate(runtimeId, options)
 }
 
 export function downloadRemoteServerUpdate(runtimeId: string): RemoteServerUpdaterSnapshot {
+  if (personalDesktopUpdatesAreDisabled()) return getRemoteServerUpdaterSnapshot(runtimeId)
   return updater.downloadRemoteServerUpdate(runtimeId)
 }
 
@@ -61,6 +75,8 @@ export function installRemoteServerUpdate(
   runtimeId: string,
   options?: RemoteServerUpdateInstallOptions
 ): RemoteServerUpdateInstallResult {
+  if (personalDesktopUpdatesAreDisabled())
+    throw new Error('The personal update channel is not qualified.')
   return updater.installRemoteServerUpdate(runtimeId, options)
 }
 
@@ -116,6 +132,7 @@ export async function listAvailableReleaseBuilds(
   channel: ReleaseChannel,
   options?: ReleaseBuildListOptions
 ): Promise<ReleaseBuild[]> {
+  if (personalDesktopUpdatesAreDisabled()) return []
   return updater.listAvailableReleaseBuilds(channel, options)
 }
 

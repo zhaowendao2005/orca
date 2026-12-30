@@ -6,6 +6,10 @@ import { reportUnreadDockBadgeCount } from '../dock/unread-dock-badge-coordinato
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { rebuildAppMenu } from '../menu/register-app-menu'
+import {
+  getPersonalProfileMode,
+  switchPersonalProfile
+} from '../startup/profile-startup/personal-edition'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
 import { isProfileStateSaveDelayed } from '../startup/profile-startup/profile-state-save-delay'
 import { setBeforeRelaunchHook } from '../startup/quit/app-relaunch'
@@ -38,6 +42,7 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:getMacosUpgradeSupport',
   'app:getLocalHostname',
   'app:getIdentity',
+  'app:switchPersonalProfile',
   'wsl:resolveMappedDrivePath',
   'wsl:resolveDriveMountPaths',
   'app:getKeyboardInputSourceId',
@@ -87,10 +92,21 @@ export function registerNativeAppHandlers(
     )
   )
   ipcMain.handle('app:getLocalHostname', (): string => hostname())
+  ipcMain.handle('app:switchPersonalProfile', (event) => {
+    if (!isFullTrustUIRendererMainFrame(event))
+      throw new Error('Profile switching requires the main desktop window.')
+    switchPersonalProfile()
+  })
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
     const identity = getDevInstanceIdentity(!app.isPackaged)
     return {
       name: identity.name,
+      ...(identity.personalEdition
+        ? {
+            personalEdition: identity.personalEdition,
+            personalProfileMode: getPersonalProfileMode()
+          }
+        : {}),
       isDev: identity.isDev,
       devLabel: identity.devLabel,
       devBranch: identity.devBranch,

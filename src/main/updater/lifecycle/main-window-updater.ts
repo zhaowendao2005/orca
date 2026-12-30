@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { personalDesktopUpdatesAreDisabled } from '../../startup/profile-startup/personal-edition'
 import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { mainWindow } from '../../window/app-window-registry'
@@ -38,6 +39,9 @@ const UPDATER_SETUP_AFTER_PAINT_MS = 3_000
 let pendingAutoUpdaterSetup: (() => Promise<void>) | null = null
 
 export async function ensureAutoUpdaterConfigured(): Promise<void> {
+  if (personalDesktopUpdatesAreDisabled()) {
+    return
+  }
   if (pendingAutoUpdaterSetup) {
     return pendingAutoUpdaterSetup()
   }
@@ -189,6 +193,7 @@ export function setupHeadlessServeAutoUpdater(
   runtime: { parts: { host: Pick<RuntimeHostPart, 'getAgentStatusSnapshotFn'> } },
   options: UpdaterSetupHooks
 ): void {
+  if (personalDesktopUpdatesAreDisabled()) return
   setImmediate(() => {
     void setupAutoUpdaterWithAppProxy(null, nativeSettings, {
       ...options,
@@ -210,6 +215,7 @@ export function scheduleMainWindowAutoUpdaterSetup(
   nativeSettings: NativeSettingsProjection,
   options?: UpdaterSetupHooks
 ): void {
+  if (personalDesktopUpdatesAreDisabled()) return
   // Cold Windows/Defender makes electron-updater require slow (#7225); defer past paint, with a timer for crash-looping renderers.
   let updaterSetupFallback: ReturnType<typeof setTimeout> | null = null
   let updaterSetupAfterPaint: ReturnType<typeof setTimeout> | null = null

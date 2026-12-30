@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { LINUX_CLI_COMMAND_NAME } from '../packaged-assets/bundled-cli-launcher-path'
 import { samePathEntry } from '../command-paths/cli-install-path-format'
@@ -45,7 +45,10 @@ export function resolveCliInstallEnvironment(options: CliInstallerOptions): CliI
   return {
     platform,
     isPackaged,
-    commandName: resolveCommandName(platform, isPackaged, commandPathOverride),
+    commandName:
+      commandPathOverride && /orca-personal(?:-dev)?(?:\.cmd)?$/.test(commandPathOverride)
+        ? basename(commandPathOverride, '.cmd')
+        : resolveCommandName(platform, isPackaged, commandPathOverride),
     userDataPath,
     resourcesPath,
     execPath,

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
+import { getPersonalEdition, getPersonalIdentity } from './personal-edition'
 
 const BASE_APP_NAME = 'Orca'
 const BASE_APP_USER_MODEL_ID = 'com.stablyai.orca'
@@ -54,6 +55,21 @@ export function getDevInstanceIdentity(
   isDev: boolean,
   env: NodeJS.ProcessEnv = process.env
 ): DevInstanceIdentity {
+  const personal = getPersonalIdentity()
+  if (personal) {
+    return {
+      name: personal.name,
+      appName: personal.name,
+      isDev,
+      personalEdition: getPersonalEdition() ?? 'development',
+      devLabel: null,
+      devBranch: null,
+      devWorktreeName: null,
+      devRepoRoot: null,
+      dockBadgeLabel: null,
+      appUserModelId: personal.id
+    }
+  }
   if (!isDev) {
     return {
       name: BASE_APP_NAME,

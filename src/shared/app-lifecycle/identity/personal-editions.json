@@ -1,0 +1,16 @@
+{
+  "development": {
+    "id": "io.github.zhaowendao2005.orca.personal.dev",
+    "name": "Orca Personal Dev",
+    "packageName": "orca-personal-dev",
+    "cli": "orca-personal-dev",
+    "channel": "development"
+  },
+  "production": {
+    "id": "io.github.zhaowendao2005.orca.personal",
+    "name": "Orca Personal",
+    "packageName": "orca-personal",
+    "cli": "orca-personal",
+    "channel": "stable"
+  }
+}

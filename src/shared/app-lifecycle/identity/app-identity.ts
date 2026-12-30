@@ -1,5 +1,7 @@
 export type AppIdentity = {
   name: string
+  personalEdition?: 'development' | 'production'
+  personalProfileMode?: 'development' | 'simulated-production'
   isDev: boolean
   devLabel: string | null
   devBranch: string | null

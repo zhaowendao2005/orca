@@ -135,9 +135,11 @@ export async function initializeBackendOwnedMainProcessReady(
     throw new Error('Development identity is unavailable')
   }
   if (process.platform === 'win32') {
-    app.setAppUserModelId(getWindowsNotificationAppUserModelId())
+    app.setAppUserModelId(
+      identity.personalEdition ? identity.appUserModelId : getWindowsNotificationAppUserModelId()
+    )
   }
-  scheduleWindowsToastActivatorRegistration()
+  if (!identity.personalEdition) scheduleWindowsToastActivatorRegistration()
   app.setName(identity.appName)
   if (process.platform === 'darwin') {
     app.dock?.setBadge('')

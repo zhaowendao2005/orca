@@ -98,9 +98,11 @@ export async function initializeReadyFoundation(): Promise<void> {
     throw new Error('Development identity is unavailable')
   }
   if (process.platform === 'win32') {
-    app.setAppUserModelId(getWindowsNotificationAppUserModelId())
+    app.setAppUserModelId(
+      identity.personalEdition ? identity.appUserModelId : getWindowsNotificationAppUserModelId()
+    )
   }
-  scheduleWindowsToastActivatorRegistration()
+  if (!identity.personalEdition) scheduleWindowsToastActivatorRegistration()
   // Post-ready naming preserves packaged Keychain identity; dev already renamed before ready.
   app.setName(identity.appName)
   // Older builds put an unread count on the dock icon; clear any that is still showing.
@@ -116,7 +118,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     })
   }
   // Managed WSL launchers live outside the bundle; reconcile launcher/bridge compatibility after app updates.
-  if (process.platform === 'win32' && app.isPackaged) {
+  if (process.platform === 'win32' && app.isPackaged && !identity.personalEdition) {
     state.managedWslCliReconciliationStatus = 'pending'
     state.managedWslCliReconciliationReady =
       import('../cli/wsl/wsl-cli-registration-reconciliation')

@@ -64,6 +64,7 @@ import { installMainProcessTreeHooks } from '../pty/process-retirement/main-proc
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { ElectronSecretStore } from '../host/electron-secret-store'
 import { selectLinuxKeyringBackend } from './linux-runtime/select-linux-keyring-backend'
+import { configurePersonalEdition, getPersonalEdition } from './profile-startup/personal-edition'
 import { initDataPath, getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { applyMacPressAndHoldDefaultAtStartup } from '../window/desktop-integration/macos-press-and-hold-default'
 import { configureSessionParseCachePersistence } from '../ai-vault/parse-cache/session-parse-cache-options'
@@ -119,10 +120,11 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   const isDev = !app.isPackaged
   // Resolve Windows appData before recovery/instance-lock steps can read userData.
   ensureWindowsAppDataPath(app)
+  configurePersonalEdition()
   if (exitIfMacUpdateRestartInProgress()) {
     return false
   }
-  if (runProfileStateRecoveryPreflight()) {
+  if (!getPersonalEdition() && runProfileStateRecoveryPreflight()) {
     return false
   }
   // Redirect lost node-mode CLI launches before locking or argv rewriting; direct Linux serve exec preserves PID and only falls back on failure.
@@ -148,9 +150,10 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     reserveServeStdoutForReadiness()
   }
   state.devInstanceIdentity = getDevInstanceIdentity(isDev)
-  state.devAgentHookEndpointNamespace = state.devInstanceIdentity.isDev
-    ? state.devInstanceIdentity.appUserModelId
-    : undefined
+  state.devAgentHookEndpointNamespace =
+    state.devInstanceIdentity.isDev || getPersonalEdition()
+      ? state.devInstanceIdentity.appUserModelId
+      : undefined
   state.desktopActivationGate = createServeDesktopActivationGate({
     // Hold activation until the startup window exists; early second-instance activation otherwise opens a duplicate and aborts launch.
     initialState: 'initializing',
@@ -200,7 +203,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   }
   // Register before spawning so CLI/relay-shared tree killing can reach main's gate and breadcrumbs.
   installMainProcessTreeHooks()
-  configureDevUserDataPath(isDev)
+  if (!getPersonalEdition()) {
+    configureDevUserDataPath(isDev)
+  }
   configureOrcaUserDataPathEnv()
   // #16761: install the lazy environment accessor immediately after userData selection or early resolves can throw/memoize the wrong profile.
   setAppEnvironment(new ElectronAppEnvironment())
@@ -250,8 +255,11 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   }
   installMainProcessLaunchers()
   // Lock after userData override so dev/packaged namespaces differ; concurrent dev copies also need separate profiles to avoid store corruption (#1326, #1312).
-  const bypass = shouldBypassSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
-  const skip = shouldSkipSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
+  const bypass =
+    !getPersonalEdition() &&
+    shouldBypassSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
+  const skip =
+    !getPersonalEdition() && shouldSkipSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
   if (bypass) {
     // Allow diagnosis of false macOS lock loss before ordinary logs exist.
     logSingleInstanceLockBypass()

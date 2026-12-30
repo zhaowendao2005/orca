@@ -19,6 +19,7 @@ import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import { WorktreeListGate } from './worktree-list/listing/WorktreeListGate'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
+import { PersonalProfileSwitch } from './chrome/PersonalProfileSwitch'
 import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjectDrop'
@@ -359,6 +360,7 @@ function Sidebar({
                   <LazySetupScriptPromptCard />
                   <SidebarUpdatePillGate />
 
+                  <PersonalProfileSwitch />
                   <SidebarToolbar
                     workspaceBoardAvailable={workspaceBoardAvailable}
                     workspaceBoardOpen={workspaceBoardOpen}

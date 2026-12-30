@@ -40,6 +40,13 @@ fi
 
 CONTENTS="$APP_PATH/Contents"
 ELECTRON="$CONTENTS/MacOS/Orca"
+if [ ! -x "$ELECTRON" ]; then
+	bundle_executable=$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$CONTENTS/Info.plist")
+	case "$bundle_executable" in
+		""|*/*|.|..) exit 1 ;;
+	esac
+	ELECTRON="$CONTENTS/MacOS/$bundle_executable"
+fi
 CLI="$CONTENTS/Resources/app.asar.unpacked/out/cli/index.js"
 
 export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"

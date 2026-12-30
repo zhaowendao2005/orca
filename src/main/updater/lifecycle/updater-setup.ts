@@ -1,3 +1,4 @@
+import { personalDesktopUpdatesAreDisabled } from '../../startup/profile-startup/personal-edition'
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { ReleaseBuild, ReleaseChannel } from '../../../shared/updater/release-channel'
@@ -67,10 +68,16 @@ export class UpdaterSetup {
   })
 
   checkForUpdates(): void {
-    this.updater.checks.checkInBackground()
+    if (!personalDesktopUpdatesAreDisabled()) {
+      this.updater.checks.checkInBackground()
+    }
   }
 
   checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
+    if (personalDesktopUpdatesAreDisabled()) {
+      this.updater.status.send({ state: 'not-available', userInitiated: true })
+      return
+    }
     this.updater.checks.checkFromMenu(options)
   }
 
@@ -191,6 +198,9 @@ export class UpdaterSetup {
   }
 
   setupAutoUpdater(mainWindow: BrowserWindow | null, opts?: UpdaterSetupOptions): void {
+    if (personalDesktopUpdatesAreDisabled()) {
+      return
+    }
     const {
       settings,
       feed,
