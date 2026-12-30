@@ -14,8 +14,9 @@ export async function qualifyDailyRelease({
     minute: '2-digit',
     hourCycle: 'h23'
   }).format(now)
-  if (time < '21:00')
+  if (time < '21:00') {
     throw new Error('The personal daily release window starts at 21:00 in Shanghai.')
+  }
   const identity = releaseIdentity(channel, now)
   const manifest = await verifySignedManifest({
     bytes: readFileSync(join(directory, 'personal-release.json')),
@@ -24,10 +25,12 @@ export async function qualifyDailyRelease({
     channel,
     directory
   })
-  if (manifest.tag !== identity.tag)
+  if (manifest.tag !== identity.tag) {
     throw new Error('This candidate does not belong to today’s release.')
+  }
   return {
     tag: manifest.tag,
+    version: manifest.version,
     prerelease: channel === 'development',
     sourceCommit: manifest.sourceCommit,
     assets: manifest.artifacts.map((artifact) => artifact.name)
