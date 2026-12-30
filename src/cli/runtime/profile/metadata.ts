@@ -1,5 +1,5 @@
 import { personalNodePackage } from '#shared/app-lifecycle/identity/personal-package'
-import editions from '#shared/app-lifecycle/identity/personal-editions.json'
+import editions from '../../../shared/app-lifecycle/identity/personal-editions.json'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync, statSync } from 'node:fs'
