@@ -193,7 +193,9 @@ export function setupHeadlessServeAutoUpdater(
   runtime: { parts: { host: Pick<RuntimeHostPart, 'getAgentStatusSnapshotFn'> } },
   options: UpdaterSetupHooks
 ): void {
-  if (personalDesktopUpdatesAreDisabled()) return
+  if (personalDesktopUpdatesAreDisabled()) {
+    return
+  }
   setImmediate(() => {
     void setupAutoUpdaterWithAppProxy(null, nativeSettings, {
       ...options,
@@ -215,7 +217,12 @@ export function scheduleMainWindowAutoUpdaterSetup(
   nativeSettings: NativeSettingsProjection,
   options?: UpdaterSetupHooks
 ): void {
-  if (personalDesktopUpdatesAreDisabled()) return
+  if (personalDesktopUpdatesAreDisabled()) {
+    if (process.platform === 'darwin' && process.arch === 'arm64') {
+      markUpdaterSetupRegistered()
+    }
+    return
+  }
   // Cold Windows/Defender makes electron-updater require slow (#7225); defer past paint, with a timer for crash-looping renderers.
   let updaterSetupFallback: ReturnType<typeof setTimeout> | null = null
   let updaterSetupAfterPaint: ReturnType<typeof setTimeout> | null = null

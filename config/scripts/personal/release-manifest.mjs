@@ -1,127 +1,75 @@
-import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
-import { createReadStream, readFileSync, writeFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-export const RELEASE_REPOSITORY = 'zhaowendao2005/orca'
-const platforms = { 'darwin-arm64': '.zip', 'win32-x64': '.exe' }
-const safeName = /^[A-Za-z0-9][A-Za-z0-9._-]+$/
-
-export function releaseIdentity(channel, date = new Date()) {
-  if (channel !== 'development' && channel !== 'stable')
-    throw new Error('Invalid personal channel.')
-  const day = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  })
-    .format(date)
-    .replaceAll('-', '')
-  return { channel, day, tag: 'personal-' + channel + '-' + day }
-}
-
-async function artifactEntry(platform, file) {
-  const name = basename(file)
-  if (!safeName.test(name) || !platforms[platform] || !name.endsWith(platforms[platform])) {
-    throw new Error('Unexpected release artifact: ' + name)
-  }
-  const hash = createHash('sha256')
-  let size = 0
-  for await (const bytes of createReadStream(file)) {
-    size += bytes.length
-    hash.update(bytes)
-  }
-  if (size === 0) throw new Error('Release artifact is empty.')
-  return { platform, name, size, sha256: hash.digest('hex') }
-}
-
-function validateMetadata(manifest, expectedChannel) {
-  const { day, tag, channel, repository, sourceCommit, artifacts } = manifest
-  return (
-    manifest.schema === 1 &&
-    (channel === 'development' || channel === 'stable') &&
-    channel === expectedChannel &&
-    repository === RELEASE_REPOSITORY &&
-    typeof day === 'string' &&
-    /^20[0-9]{6}$/.test(day) &&
-    tag === 'personal-' + channel + '-' + day &&
-    typeof sourceCommit === 'string' &&
-    /^[0-9a-f]{40}$/.test(sourceCommit) &&
-    Array.isArray(artifacts) &&
-    artifacts.length === 2 &&
-    new Set(artifacts.map((a) => a.platform)).size === 2 &&
-    artifacts.every(
-      ({ platform, name, size, sha256 }) =>
-        typeof name === 'string' &&
-        safeName.test(name) &&
-        platforms[platform] &&
-        name.endsWith(platforms[platform]) &&
-        Number.isSafeInteger(size) &&
-        size > 0 &&
-        /^[0-9a-f]{64}$/.test(sha256)
-    )
-  )
-}
+import { createPrivateKey, sign } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import {
+  artifactEntry,
+  releaseIdentity,
+  RELEASE_REPOSITORY,
+  safeName,
+  validateMetadata,
+  verifySignedManifest
+} from '../../../src/main/updater/personal/release-manifest.mjs'
+export {
+  releaseIdentity,
+  RELEASE_REPOSITORY,
+  verifySignedManifest,
+  personalVersion,
+  verifyReleaseMetadata,
+  verifyArtifact
+} from '../../../src/main/updater/personal/release-manifest.mjs'
 
 export async function createSignedManifest({
   channel,
   sourceCommit,
   darwinArm64,
   win32X64,
+  version,
   privateKey,
   date
 }) {
+  const mac = version !== undefined
+  if (mac && win32X64 !== undefined) {
+    throw new Error('Mac releases only accept a Mac artifact.')
+  }
   const manifest = {
-    schema: 1,
+    ...(mac ? { schema: 2, version } : { schema: 1 }),
     repository: RELEASE_REPOSITORY,
     ...releaseIdentity(channel, date),
     sourceCommit,
     artifacts: await Promise.all([
       artifactEntry('darwin-arm64', darwinArm64),
-      artifactEntry('win32-x64', win32X64)
+      ...(mac ? [] : [artifactEntry('win32-x64', win32X64)])
     ])
   }
-  if (!validateMetadata(manifest, channel)) throw new Error('Invalid personal release metadata.')
+  if (!validateMetadata(manifest, channel)) {
+    throw new Error('Invalid personal release metadata.')
+  }
   const key = createPrivateKey(privateKey)
-  if (key.asymmetricKeyType !== 'ed25519') throw new Error('The release key must be Ed25519.')
-  const bytes = Buffer.from(JSON.stringify(manifest, null, 2) + '\n')
+  if (key.asymmetricKeyType !== 'ed25519') {
+    throw new Error('The release key must be Ed25519.')
+  }
+  const bytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`)
   return { bytes, signature: sign(null, bytes, key) }
 }
 
-export async function verifySignedManifest({ bytes, signature, publicKey, channel, directory }) {
-  const key = createPublicKey(publicKey)
-  if (key.asymmetricKeyType !== 'ed25519' || !verify(null, bytes, key, signature)) {
-    throw new Error('The personal release manifest signature does not match the pinned key.')
-  }
-  const manifest = JSON.parse(bytes.toString())
-  if (!validateMetadata(manifest, channel))
-    throw new Error('The release metadata does not match this channel.')
-  await Promise.all(
-    manifest.artifacts.map(async (entry) => {
-      const actual = await artifactEntry(entry.platform, join(directory, entry.name))
-      if (actual.size !== entry.size || actual.sha256 !== entry.sha256) {
-        throw new Error('Release artifact integrity check failed: ' + entry.name)
-      }
-    })
-  )
-  return manifest
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [mode, channel, directory, keyPath, sourceCommit, darwinName, windowsName] =
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+  const [mode, channel, directory, keyPath, sourceCommit, darwinName, versionOrWindowsName] =
     process.argv.slice(2)
-  if (!directory || !keyPath)
+  if (!directory || !keyPath) {
     throw new Error('Provide the artifact directory and a release key path.')
-  if (mode === 'prepare') {
-    if (!safeName.test(darwinName ?? '') || !safeName.test(windowsName ?? '')) {
-      throw new Error('Pass artifact filenames from the release directory.')
+  }
+  if (mode === 'prepare' || mode === 'prepare-mac') {
+    const mac = mode === 'prepare-mac'
+    if (!safeName.test(darwinName ?? '') || !safeName.test(versionOrWindowsName ?? '')) {
+      throw new Error('Pass artifact filenames or a Mac ZIP filename and personal version.')
     }
     const result = await createSignedManifest({
       channel,
       sourceCommit,
       darwinArm64: join(directory, darwinName),
-      win32X64: join(directory, windowsName),
+      ...(mac
+        ? { version: versionOrWindowsName }
+        : { win32X64: join(directory, versionOrWindowsName) }),
       privateKey: readFileSync(keyPath)
     })
     writeFileSync(join(directory, 'personal-release.json'), result.bytes, { flag: 'wx' })
@@ -136,6 +84,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     })
     console.log(result.tag)
   } else {
-    throw new Error('Use prepare or verify.')
+    throw new Error('Use prepare, prepare-mac or verify.')
   }
 }

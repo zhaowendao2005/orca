@@ -162,6 +162,14 @@ function getPrimaryModel(
       }
     }
     case 'available':
+      if (status.personalCheck) {
+        return {
+          line: { kind: 'available', version: status.version },
+          action: act('check'),
+          details: 'message',
+          notesVersion: null
+        }
+      }
       return {
         line: { kind: 'available', version: status.version },
         // A package manager owns this install, so the only useful action is another check.

@@ -14,6 +14,9 @@ export function detailsText(
     case null:
       return null
     case 'message':
+      if (status.state === 'available' && status.personalCheck) {
+        return personalCheckSummary(status)
+      }
       return status.state === 'error' ? updaterMessageText(status) : null
     case 'install-block': {
       if (status.state !== 'error' || !status.installBlock) {
@@ -65,4 +68,12 @@ export function detailsText(
           )
         : null
   }
+}
+
+export function personalCheckSummary(
+  status: Extract<UpdateStatus, { state: 'available' }>
+): string {
+  const source = status.personalCheck?.local ? '本机制品' : 'zhaowendao2005/orca'
+  const channel = status.personalCheck?.channel === 'development' ? '开发' : '稳定'
+  return `${source} · ${channel}渠道有新版本 ${status.version}。当前仅检查更新，不会安装。`
 }

@@ -11,6 +11,7 @@ import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/rele
 import { UpdateErrorCardContent, type UpdateErrorCardModel } from './UpdateErrorCardContent'
 import { LinuxPackageInstallRecoveryCard } from './LinuxPackageInstallRecoveryCard'
 import { formatUpdateDelayDate } from '../../settings/updates/update-delay-copy'
+import { personalCheckSummary } from '../../settings/updates/update-status-details-text'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { UpdateCheckFeedback } from './UpdateCheckFeedback'
 import { UpdateAvailableContent } from './UpdateAvailableCardContent'
@@ -76,6 +77,24 @@ export function UpdateCardStateContent({
   onCollapse: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  if (status.personalCheck) {
+    if (status.state === 'available') {
+      return (
+        <UpdateCheckFeedback
+          icon="check"
+          text={personalCheckSummary(status)}
+          onClose={onDismiss}
+          wrap
+        />
+      )
+    }
+    if (status.state === 'error') {
+      return <UpdateCheckFeedback icon="error" text={status.message} onClose={onCollapse} wrap />
+    }
+    if (status.state === 'not-available') {
+      return <UpdateCheckFeedback icon="check" text="当前个人渠道没有更新版本。" wrap />
+    }
+  }
   if (status.state === 'checking') {
     return (
       <UpdateCheckFeedback

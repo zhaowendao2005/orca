@@ -95,8 +95,7 @@ export type UpdateStatus = (
       releaseUrl?: string
       // Main always sets this: null means fetch failure/missing version, object enables rich mode. Avoid an undefined third state.
       changelog: ChangelogData | null
-      /** Linux only: a package manager owns this install, so Orca cannot apply the update itself.
-       *  Additive and optional — older clients simply keep offering their own download. */
+      /** The desktop cannot apply this release (system package manager or personal check only). */
       externallyManaged?: boolean
     }
   | {
@@ -140,6 +139,7 @@ export type UpdateStatus = (
     }
 ) & {
   source?: UpdateSource
+  personalCheck?: { channel: 'development' | 'stable'; local: boolean }
   automaticDownload?: boolean
   requiredByTeam?: boolean
   /** Emergency requirements share the managed restart flow. */
