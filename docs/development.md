@@ -62,10 +62,37 @@ pnpm dev:fresh [--keep] [--seed-from[=<profile dir>]]   # temporary profile, rem
 ## Installs and Builds
 
 - After `pnpm build:cli`, `orca-dev` is the CLI of a dev build; `node config/scripts/development/launch/orca-dev.mjs` runs the one of this worktree without the global link. Plain `orca` reaches the installed app.
-- Local installs use pnpm's global virtual store (`~/pnpm/store`) shared by all worktrees. Do not keep a `node_modules` in your home directory: it hides missing-dependency bugs. Set `ORCA_PNPM_GLOBAL_VIRTUAL_STORE=0` in your shell to opt out.
+- Local installs share pnpm's global virtual store by default. Run `pnpm store path` to locate the store. Keep `node_modules` out of your home directory because it hides missing dependencies. For private package directories, see [Isolated worktree installs](#isolated-worktree-installs).
 - Before a cross-architecture build (including `pnpm build:mac`, which builds x64 and arm64), run `pnpm install:release`.
 - On macOS, `pnpm build` and `pnpm build:native` build universal (arm64 + x86_64) Swift helpers, which need full Xcode. If the Command Line Tools are the active developer directory, run `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer pnpm build` or `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
 - On Linux, `pnpm build`, `pnpm build:native`, and packaging need a running Docker daemon for the clipboard helper. For native Wayland development, run `pnpm build:native` before `pnpm dev`. See the [clipboard build guide](../native/wayland-clipboard/README.md#building-and-testing).
+
+### Isolated worktree installs
+
+For dependency, patch or native experiments, start at the root of a fresh checkout before automatic setup. Never link or copy another checkout's `node_modules`, including workspace packages and `.bin`. Changing import settings does not replace existing files.
+
+With the pinned pnpm and a warm store, run this in a POSIX shell. The install step skips build scripts. On macOS, pnpm 12.18.0 can clone whole packages from the store's `links` directory even with global linking disabled. Pointing it at an unused local path keeps generated files from those packages out of this install.
+
+```sh
+(
+  set -e
+  unset ORCA_PNPM_FORCE_GLOBAL_VIRTUAL_STORE_IN_CI
+  export ORCA_PNPM_GLOBAL_VIRTUAL_STORE=0 ORCA_BACKGROUND_LAUNCH=1
+  export PNPM_CONFIG_GLOBAL_VIRTUAL_STORE_DIR="$PWD/.tmp/unused-pnpm-links"
+  export PNPM_CONFIG_PACKAGE_IMPORT_METHOD=clone-or-copy PNPM_CONFIG_SIDE_EFFECTS_CACHE=false
+  export PNPM_CONFIG_OFFLINE=true PNPM_CONFIG_FROZEN_STORE=true PNPM_CONFIG_FROZEN_LOCKFILE=true
+  pnpm install --offline --frozen-lockfile --frozen-store --ignore-scripts
+
+  # Build locally without installing Git hooks or publishing to the shared Electron cache.
+  export HUSKY=0 CI=1 ORCA_STRICT_ELECTRON_INSTALL=1 ORCA_STRICT_NATIVE_REBUILD=1
+  pnpm rebuild --pending
+  pnpm run postinstall
+)
+```
+
+For a link-only check, stop after the install. On a cache miss, check which packages or policy metadata are missing before fetching anything. pnpm's offline flag does not constrain build scripts. For offline builds, stage the matching Electron archive under `ORCA_ELECTRON_PACKAGE_CACHE_ROOT` and supply the Node and Electron headers. Use a private home and cache directories when other caches must stay untouched.
+
+Reuse the same block for subsequent installs. The last command rechecks workspace outputs and probes native modules even when no build is pending. After lockfile or patch changes, rerun against the reviewed lock. After a runtime, ABI, architecture or pnpm change, start fresh and let the Electron probe check the rebuilt addons. APFS clones share blocks until written. Budget for full copies across volumes or without clone support.
 
 ## Scripts You Will Use
 
