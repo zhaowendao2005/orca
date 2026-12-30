@@ -9,6 +9,7 @@ import { Fragment } from 'react'
 import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
 import {
   Blocks,
+  Bot,
   Command,
   FileCode,
   FilePlus,
@@ -106,6 +107,7 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   customEditors: <PenTool />,
   vmRecipes: <Server />,
   mcpServers: <Plug />,
+  agentHarnesses: <Bot />,
   chatApps: <MessageSquare />,
   newFiles: <FilePlus />,
   statusBarItems: <PanelBottom />
@@ -277,6 +279,7 @@ function useContributionRowActions(
       case 'customEditors':
       case 'vmRecipes':
       case 'mcpServers':
+      case 'agentHarnesses':
       case 'chatApps':
       case 'statusBarItems':
         // Themes have "Use now" above; fonts are picked in Settings; the rest has nothing to try here.
