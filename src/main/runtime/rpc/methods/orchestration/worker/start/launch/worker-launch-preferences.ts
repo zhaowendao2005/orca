@@ -14,7 +14,7 @@ import { OrchestrationError } from '../../../../../../orchestration/orchestratio
 import { structuredWorkerSession } from '../../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 
 export type OrchestrationWorkerLaunchSelection = {
-  agent: TuiAgent | null
+  agent: string | null
   model: string | null
   effort: string | null
 }
@@ -27,7 +27,7 @@ export type OrchestrationWorkerLaunchReceipt = {
 }
 
 export function createWorkerLaunchReceipt(args: {
-  agent: TuiAgent | null
+  agent: string | null
   model?: string
   effort?: string
 }): OrchestrationWorkerLaunchReceipt {
@@ -69,7 +69,8 @@ export function reusedWorkerLaunchReceipt(
   return {
     ...receipt,
     effective: {
-      agent: receipt.effective?.agent ?? (isTuiAgent(liveAgent) ? liveAgent : null),
+      agent:
+        receipt.effective?.agent ?? running?.provider ?? (isTuiAgent(liveAgent) ? liveAgent : null),
       model: running?.options?.model ?? null,
       effort: running?.options?.effort ?? null
     },
@@ -78,7 +79,7 @@ export function reusedWorkerLaunchReceipt(
 }
 
 export function createPendingWorkerLaunchReceipt(args: {
-  agent: TuiAgent | null
+  agent: string | null
   model?: string
   effort?: string
 }): OrchestrationWorkerLaunchReceipt {

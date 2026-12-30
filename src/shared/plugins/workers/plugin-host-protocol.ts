@@ -33,6 +33,7 @@ export const WORKER_EVENTS = {
 
 /** host → worker requests; the worker answers each with a `res`. */
 export const WORKER_METHODS = {
+  agentHarness: 'agentHarness.control',
   invokeCommand: 'command.invoke',
   deliverEvent: 'event.deliver',
   /** A panel's `plugin.request`, answered by the handler from `orca.panels.handle`. */

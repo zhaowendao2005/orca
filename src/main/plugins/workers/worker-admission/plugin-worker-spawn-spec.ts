@@ -1,3 +1,4 @@
+import { verifyDeclarativePluginContent } from '../../artifacts/plugin-declarative-content-integrity'
 import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
 import type { ValidDiscoveredPlugin } from '../../discovery/plugin-discovery'
 import type { PluginWorkerSpawnSpec } from '../worker-supervision/plugin-worker-startup'
@@ -15,6 +16,12 @@ export function buildPluginWorkerSpawnSpec(
     pluginKey: plugin.pluginKey,
     rootDir: plugin.rootDir,
     mainEntry: plugin.manifest.main,
+    ...(plugin.isDev && plugin.manifest.contributes.agentHarnesses?.length
+      ? {
+          agentHarnesses: plugin.manifest.contributes.agentHarnesses,
+          verifyHarness: () => verifyDeclarativePluginContent(plugin)
+        }
+      : {}),
     // Dev roots survive manifest changes; include revision to prevent stale worker reuse.
     manifestRevision: JSON.stringify(plugin.manifest),
     // Why not a dev folder's consent hash: that names only its manifest and recipes, not its code.

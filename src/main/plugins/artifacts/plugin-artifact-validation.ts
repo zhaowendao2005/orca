@@ -52,6 +52,9 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
         ]
       : []),
     ...declaredFile('worker entry', manifest.main, PLUGIN_WORKER_ENTRY_MAX_BYTES),
+    ...(c.agentHarnesses ?? []).flatMap((h) =>
+      declaredFile('ACP entry', h.entry, PLUGIN_WORKER_ENTRY_MAX_BYTES)
+    ),
     ...c.panels.flatMap((panel) =>
       declaredFile(`panel "${panel.id}" entry`, panel.entry, PLUGIN_PANEL_ENTRY_MAX_BYTES)
     ),

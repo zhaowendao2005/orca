@@ -1,3 +1,10 @@
+import {
+  pluginHarness,
+  checkDispatch,
+  resolveHarnessModel
+} from '../../../../../../plugins/agent-harness'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
+import { createWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { refuseAgentWorkerInStoppedDistro } from './admission/agent-worker-stopped-distro'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
@@ -75,26 +82,67 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     })
   })
   const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
-  const resolvedLaunch = await resolveLocalWorkerStartLaunch({
-    params,
-    createsWorktree,
-    existingWorktree,
-    reopensTerminal: followUp?.reopensTerminal,
-    targetLabel,
-    runtime,
-    resolveTarget: async () =>
-      createsWorktree
-        ? { repo: (await creationTargetFor(coordinatorWorktreeId)).repoSelector }
-        : { worktree: existingWorktree }
-  })
+  const harness = pluginHarness(params.agent)
+  if (
+    params.workspaceFiles &&
+    (!harness || args.helperCreator || args.parentPermission?.mode === 'ask')
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      'This caller cannot delegate workspace file access.'
+    )
+  }
+  if (
+    harness &&
+    (createsWorktree ||
+      callerSession?.kind === 'peer' ||
+      params.terminal ||
+      params.on ||
+      params.effort ||
+      params.setup ||
+      params.repo ||
+      params.name ||
+      params.baseBranch ||
+      followUp?.reopensTerminal)
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      'This ACP agent needs an existing local chat workspace and does not support effort.'
+    )
+  }
+  if (harness && runtime.parts.workers.resolveOrchestrationAgentLauncher(harness.id)) {
+    throw new OrchestrationError(
+      'agent_unconfigured',
+      'This ACP agent conflicts with a configured launcher.'
+    )
+  }
+  const resolvedLaunch = harness
+    ? {
+        agent: undefined,
+        launch: {
+          preferences: undefined,
+          receipt: createWorkerLaunchReceipt({ agent: harness.id, model: params.model })
+        }
+      }
+    : await resolveLocalWorkerStartLaunch({
+        params,
+        createsWorktree,
+        existingWorktree,
+        reopensTerminal: followUp?.reopensTerminal,
+        targetLabel,
+        runtime,
+        resolveTarget: async () =>
+          createsWorktree
+            ? { repo: (await creationTargetFor(coordinatorWorktreeId)).repoSelector }
+            : { worktree: existingWorktree }
+      })
   const { agent } = resolvedLaunch
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-    )
+  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+  )
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -106,16 +154,47 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       resolvedWorktreeId: resolvedWorktree?.id
     })
   }
-  const preflight = await preflightWorkerLaunchMode({
-    ...args,
-    params,
-    agent,
-    resolvedWorktree,
-    creationTarget,
-    chat,
-    reopensTerminal: followUp?.reopensTerminal,
-    resolvedLaunch
-  })
+  if (harness && (!resolvedWorktree || resolvedWorktree.hostId !== 'local')) {
+    throw new OrchestrationError('capability_unsupported', 'ACP agents require the local host.')
+  }
+  const workspaceId = resolvedWorktree?.id ?? creationTarget?.repoSelector ?? ''
+  const selected = harness
+    ? await resolveHarnessModel(
+        harness,
+        workspaceId,
+        params.model ??
+          runtime.parts.host.requireStore().getSettings().nativeChatSessionOptions?.[harness.id]
+            ?.model
+      )
+    : undefined
+  const preflight =
+    harness && selected
+      ? {
+          mode: {
+            ...args.mode,
+            mode: 'structured' as const,
+            reason: 'chat_only_agent' as const,
+            detail: 'The registered ACP agent supports Chat only.'
+          },
+          launch: {
+            preferences: { model: selected.model.id },
+            receipt: {
+              ...resolvedLaunch.launch.receipt,
+              effective: { agent: harness.id, model: selected.model.id, effort: null }
+            }
+          },
+          warning: undefined
+        }
+      : await preflightWorkerLaunchMode({
+          ...args,
+          params,
+          agent,
+          resolvedWorktree,
+          creationTarget,
+          chat,
+          reopensTerminal: followUp?.reopensTerminal,
+          resolvedLaunch
+        })
   let { mode } = preflight
   const { warning: retryLaunchWarning } = preflight
   if (followUp?.retainedChat) {
@@ -127,6 +206,25 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, preflight.launch.receipt, terminal)
       }
     : preflight.launch
+  const agentId = harness?.id ?? agent ?? launch.receipt.effective?.agent ?? undefined
+  if (agentId) {
+    await checkDispatch({
+      origin: 'agent',
+      kind: params.retryOf ? 'retry' : followUp ? 'followup' : 'worker',
+      actor: { parentDispatchId: args.helperCreator?.id },
+      scope: {
+        workspaceId,
+        hostId: resolvedWorktree?.hostId ?? 'local',
+        projectId: resolvedWorktree?.repoId
+      },
+      target: {
+        agentId,
+        modelId: launch.receipt.effective?.model ?? null,
+        effort: launch.receipt.effective?.effort ?? undefined,
+        providerId: selected?.model.providerId
+      }
+    })
+  }
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
@@ -134,7 +232,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     mode,
     resolvedWorktreeId: resolvedWorktree?.id,
     repoSelector: creationTarget?.repoSelector,
-    agent,
+    agent: agentId,
     launchReceipt: launch.receipt
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
@@ -173,7 +271,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       taskId: task.id,
       workerAddress: terminalHandle,
       task: task.spec,
-      agent: agent ?? null,
+      agent: agentId ?? null,
       followUp: args.followUp && { of: args.followUp.of, reopened: Boolean(placed?.reopened) }
     })
   }
@@ -191,6 +289,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       resolvedWorktree,
       mode,
       parentPermission: args.parentPermission,
+      harness,
       agent,
       launch,
       effects,
@@ -275,8 +374,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         coordinatorHandle: params.from,
         devMode: params.devMode,
         requestId,
-        agent: agent ?? null,
-        launchedAgent: external || workerChat ? null : (agent ?? null),
+        agent: agentId ?? null,
+        launchedAgent: external || workerChat ? null : (agentId ?? null),
         reusedProcess,
         bindReusedTerminal: reusedProcess && bindTerminal,
         wokenAgent: slept?.agent,

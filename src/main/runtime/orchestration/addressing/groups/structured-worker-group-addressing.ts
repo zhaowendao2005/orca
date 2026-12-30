@@ -1,5 +1,6 @@
 /** Enumerate structured group recipients separately: terminal.list is a paired-client wire shape with PTY/writability assumptions. */
 
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import {
   holdStructuredWorker,
@@ -41,11 +42,14 @@ export function listAddressableStructuredWorkers(
       seen.add(identity.sessionId)
       return holdStructuredWorker(identity, db, row).kind === 'held' ? [identity] : []
     })
-    .map((identity) => ({
-      handle: identity.handle,
-      worktreeId: identity.worktreeId,
-      agentIdentity: structuredWorkerAgent(identity)
-    }))
+    .map((identity) => {
+      const agent = structuredWorkerAgent(identity)
+      return {
+        handle: identity.handle,
+        worktreeId: identity.worktreeId,
+        agentIdentity: isTuiAgent(agent) ? agent : undefined
+      }
+    })
 }
 
 /** Read a held structured worker's live session; undefined delegates non-structured handles to PTY probes. */

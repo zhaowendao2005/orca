@@ -1,5 +1,6 @@
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import {
+  PLUGIN_AGENT_HARNESSES_SINCE,
   PLUGIN_CHAT_APPS_SINCE,
   PLUGIN_COMPONENTS_CATALOG_2_SINCE,
   PLUGIN_COMPONENTS_CATALOG_4_SINCE,
@@ -57,6 +58,7 @@ export const PLUGIN_SCHEMA_NEWEST_SINCE = [
   PLUGIN_HOST_API_1_10_SINCE,
   PLUGIN_HOST_API_1_11_SINCE,
   PLUGIN_MCP_SERVERS_SINCE,
+  PLUGIN_AGENT_HARNESSES_SINCE,
   ...(PLUGIN_CHAT_APPS_ENABLED ? [PLUGIN_CHAT_APPS_SINCE] : [])
 ].reduce((newest, version) => (satisfiesOrcaEngineRange(version, `>=${newest}`) ? version : newest))
 

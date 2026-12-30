@@ -126,6 +126,7 @@ export type WorkerTurnStopReportDeps = {
   /** The same wait on the worker's own Run, where its Dispatch's mail is redirected. */
   redirectedMailWaits?: Pick<RedirectedMailWaits, 'hold' | 'release'>
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
+  afterHarnessReport?: (db: OrchestrationDb, dispatchId: string) => void
   retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
   isChatMailbox?: (mailbox: string) => boolean

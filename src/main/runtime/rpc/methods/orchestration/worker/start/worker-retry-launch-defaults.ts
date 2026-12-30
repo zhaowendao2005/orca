@@ -1,5 +1,6 @@
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
+import { pluginHarness } from '../../../../../../plugins/agent-harness'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -302,7 +303,7 @@ async function inheritRemoteRetryWorktree(
 }
 
 function resolveLauncher(launchers: AgentLaunchers, selector: string): string | undefined {
-  if (isTuiAgent(selector)) {
+  if (isTuiAgent(selector) || pluginHarness(selector)) {
     return selector
   }
   try {

@@ -35,6 +35,7 @@ type ContributionValidationManifest = {
     settings: { key: string }[]
     statusBarItems: { id: string; command?: string }[]
     mcpServers: { name: string }[]
+    agentHarnesses?: IdentifiedContribution[]
     chatApps?: IdentifiedContribution[]
   }
   capabilities: { kind: string }[]
@@ -228,6 +229,17 @@ export function validatePluginManifestContributions(
       path: ['main'],
       message: 'required when contributes.hooks is non-empty'
     })
+  }
+  const harnesses = manifest.contributes.agentHarnesses ?? []
+  rejectDuplicateValues(
+    harnesses.map((h) => h.id),
+    String,
+    'agentHarnesses',
+    'agent id',
+    ctx
+  )
+  if (harnesses.length && !manifest.main) {
+    ctx.addIssue({ code: 'custom', path: ['main'], message: 'required for agentHarnesses' })
   }
   const chatApps = manifest.contributes.chatApps ?? []
   rejectDuplicateValues(

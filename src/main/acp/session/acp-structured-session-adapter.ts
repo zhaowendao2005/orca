@@ -1,3 +1,4 @@
+import { sendManagedPrompt } from '../../runtime/orchestration/workers/turn-stops/managed-acp-turn'
 import { assertLiveInputTurn } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
@@ -178,11 +179,30 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         ) {
           reportAcpModelOptionSwitch(session, this.deps.onEvent)
         }
+        const epoch = session.turns.withdrawalEpoch
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
             liveTurnId,
             prompt,
+            managedPrompt: session.spec.harnessInstance
+              ? (turnId, send) =>
+                  sendManagedPrompt({
+                    agentId: session.spec.agent,
+                    instance: session.spec.harnessInstance ?? '',
+                    sessionId,
+                    turnId,
+                    send,
+                    model: session.options.currentModel(),
+                    activeWorker: session.hasActiveWorkerDispatch?.() === true,
+                    current: () =>
+                      isCurrent() &&
+                      !session.closeRequested &&
+                      !input.signal?.aborted &&
+                      !session.turns.withdrawnSince(epoch) &&
+                      !session.turns.stopped
+                  })
+              : undefined,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel, input)

@@ -125,6 +125,7 @@ export type AgentLaunchMode = 'structured' | 'terminal'
  *  `requested` the caller's explicit pick and `chat_lineage` the worker lineage's; every other
  *  member is a reason a chat could not run. */
 export type AgentLaunchModeReason =
+  | 'chat_only_agent'
   | 'user_default'
   | 'requested'
   | 'chat_lineage'

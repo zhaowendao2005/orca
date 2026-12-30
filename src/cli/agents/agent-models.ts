@@ -28,6 +28,8 @@ import {
   getRequiredWorktreeSelector,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
+import { isValidCustomAcpAgentId } from '#shared/acp/custom-acp-agent-id'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { parseCliAgent } from './agent-launch-request'
 import { readInstalledAgents } from './installed-agents'
 
@@ -87,7 +89,7 @@ async function modelWorkspace({ flags, client, cwd }: HandlerContext) {
 
 async function modelCatalogRequest(
   ctx: HandlerContext,
-  agent: TuiAgent
+  agent: string
 ): Promise<{ method: CatalogMethod; params: Record<string, unknown>; runtimeId: string }> {
   const workspace = await modelWorkspace(ctx)
   if (workspace) {
@@ -99,6 +101,19 @@ async function modelCatalogRequest(
     }
   }
   const { result, _meta } = await readInstalledAgents(ctx.client)
+  if (!isTuiAgent(agent)) {
+    if (!result.harnesses?.some((h) => h.id === agent)) {
+      throw new RuntimeClientError(
+        'agent_unconfigured',
+        'The agent is not registered on this host.'
+      )
+    }
+    return {
+      method: 'agentSession.modelCatalog',
+      params: { agent, waitForListing: true },
+      runtimeId: _meta.runtimeId
+    }
+  }
   const refusal = installedAgentRefusal(agent, result.agents, result.settings?.disabledTuiAgents)
   if (refusal) {
     throw new RuntimeClientError(refusal.code, refusal.message, refusal.data)
@@ -217,7 +232,7 @@ function agentCatalogErrorMessage(agent: string, error: unknown): string {
 }
 
 type ListedAgentCatalog = ReturnType<typeof listedCatalog>
-type AllAgentsModelEntry = ListedAgentCatalog | { agent: TuiAgent; models: []; error: string }
+type AllAgentsModelEntry = ListedAgentCatalog | { agent: string; models: []; error: string }
 
 function formatAllAgentModels(entries: readonly AllAgentsModelEntry[]): string {
   if (entries.length === 0) {
@@ -241,9 +256,10 @@ async function listAllAgentModels(ctx: HandlerContext): Promise<void> {
   const workspace = await modelWorkspace(ctx)
   const installed = await readInstalledAgents(client, workspace?.result.worktree)
   const disabled = new Set(installed.result.settings?.disabledTuiAgents ?? [])
-  const eligible = installed.result.agents.filter(
+  const eligible: string[] = installed.result.agents.filter(
     (agent) => !disabled.has(agent) && supportsModelListing(agent)
   )
+  eligible.push(...(installed.result.harnesses ?? []).map((h) => h.id))
   const method = workspace ? 'preflight.agentModels' : 'agentSession.modelCatalog'
   const runtimeId = workspace ? workspace._meta.runtimeId : installed._meta.runtimeId
   const entries = await Promise.all(
@@ -281,14 +297,18 @@ export const AGENT_MODEL_HANDLERS: Record<string, CommandHandler> = {
         await listAllAgentModels(ctx)
         return
       }
-      const agent = parseCliAgent(getRequiredStringFlag(flags, 'agent'))
-      if (!getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences) {
+      const id = getRequiredStringFlag(flags, 'agent')
+      const agent = isValidCustomAcpAgentId(id) ? id : parseCliAgent(id)
+      if (
+        isTuiAgent(agent) &&
+        !getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences
+      ) {
         throw new RuntimeClientError(
           'capability_unsupported',
           `Agent ${agent} does not support --model at launch.`
         )
       }
-      if (!isNativeChatAgent(agent)) {
+      if (isTuiAgent(agent) && !isNativeChatAgent(agent)) {
         throw new RuntimeClientError(
           'capability_unsupported',
           `The host model catalog does not support discovery for ${agent}.`

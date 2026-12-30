@@ -316,6 +316,15 @@ export async function startPluginWorker(
           }
         }
       : {}),
+    agentHarness(params) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.agentHarness,
+        params,
+        invokeTimeoutMs,
+        'agent harness'
+      )
+    },
     invokeCommand(commandId, args) {
       return sendPluginWorkerRequest(
         requests,

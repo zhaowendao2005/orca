@@ -1,3 +1,4 @@
+import { bindHarnessTask } from '../../../../../../orchestration/workers/turn-stops/managed-acp-turn'
 import type { RuntimeTerminalSend } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
@@ -78,28 +79,33 @@ export async function deliverWorkerDispatchPreamble(args: {
     recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
-  const preamble = buildDispatchPreamble({
-    configured: args.configured,
-    // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
-    canDispatchSubWorkers:
-      args.dispatchDepth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
-    taskId: args.taskId,
-    dispatchId: args.dispatchId,
-    taskSpec: args.taskSpec,
-    coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
-    coordinatedFrom: args.db.peerRuns.getPeerRun(args.runId)?.home_label,
-    // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.
-    workerHandle:
-      structuredSession && isOrcaSessionId(structuredSession.identity.sessionId)
-        ? formatOrcaSessionAddress(canonicalOrcaSessionId(structuredSession.identity.sessionId))
-        : chat
-          ? formatOrcaSessionAddress(chat)
-          : terminalHandle,
-    devMode: args.devMode,
-    ...cliTarget,
-    unreadMail:
-      args.db.directMail.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
-  })
+  const sessionId = structuredSession?.identity.sessionId ?? chat
+  const managed = sessionId && bindHarnessTask(sessionId, args.db, args.dispatchId)
+  const preamble = managed
+    ? args.taskSpec
+    : buildDispatchPreamble({
+        configured: args.configured,
+        // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
+        canDispatchSubWorkers:
+          args.dispatchDepth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
+        taskId: args.taskId,
+        dispatchId: args.dispatchId,
+        taskSpec: args.taskSpec,
+        coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
+        coordinatedFrom: args.db.peerRuns.getPeerRun(args.runId)?.home_label,
+        // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.
+        workerHandle:
+          structuredSession && isOrcaSessionId(structuredSession.identity.sessionId)
+            ? formatOrcaSessionAddress(canonicalOrcaSessionId(structuredSession.identity.sessionId))
+            : chat
+              ? formatOrcaSessionAddress(chat)
+              : terminalHandle,
+        devMode: args.devMode,
+        ...cliTarget,
+        unreadMail:
+          args.db.directMail.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !==
+          undefined
+      })
   if (chat) {
     const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
     if (!dispatch) {

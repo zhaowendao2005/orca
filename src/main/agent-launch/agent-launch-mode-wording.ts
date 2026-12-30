@@ -33,7 +33,7 @@ export type AgentLaunchModeVocabulary = {
 
 export type AgentLaunchDowngradeReason = Exclude<
   AgentLaunchModeReason,
-  'user_default' | 'requested' | 'chat_lineage'
+  'user_default' | 'requested' | 'chat_lineage' | 'chat_only_agent'
 >
 
 export const DOWNGRADE_DETAIL: Record<AgentLaunchDowngradeReason, string> = {

@@ -85,6 +85,21 @@ export function sendAcpTurnPrompt(
     deps.lane.translator.context.hidden.makeWay()
   }
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
+  if (!earlier && entry.send.managedPrompt) {
+    void entry.send
+      .managedPrompt(deps.lane.openTurnId ?? promptId, (ticket) => {
+        entry.sent = true
+        return deps.connection.prompt(
+          entry.send.prompt,
+          { orcaTicket: ticket },
+          undefined,
+          undefined,
+          busyObserver
+        )
+      })
+      .then(onResult, onError)
+    return
+  }
   const answered = earlier
     ? deps.dialect?.promptSteers
       ? earlier(onResult, onError)

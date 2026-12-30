@@ -167,9 +167,23 @@ async function startListingSession(
     authContext &&
     acpSessionAuthOptions(spec, initialized, authContext.env, authContext.antigravityChatAuth)
   try {
+    const metadata = spec.harnessInstance
+      ? await spec.resolveSessionMeta?.({
+          initialized,
+          cwd: workspace,
+          env: {},
+          signal: operation?.signal
+        })
+      : undefined
     // OpenCode can answer -32603 while its providers are still opening; a later attempt lists them.
     return await retryAcpRequest(
-      () => connection.start({ cwd: workspace, mcpServers: [], ...auth }),
+      () =>
+        connection.start({
+          cwd: workspace,
+          mcpServers: [],
+          ...auth,
+          ...(metadata ? { _meta: metadata } : {})
+        }),
       {
         signal: operation?.signal,
         assertCurrent: () => assertStructuredAgentResolutionCurrent(operation)

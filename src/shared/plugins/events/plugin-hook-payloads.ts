@@ -169,6 +169,33 @@ export const PLUGIN_HOOK_SPECS = {
     summary:
       'A worktree or folder workspace was created. Observe only: Orca does not wait for it, and results are ignored.'
   },
+  'agent.dispatch.before': {
+    payload: lazyZodSchema(() =>
+      z.strictObject({
+        kind: z.enum(['worker', 'launch', 'retry', 'followup', 'steer', 'model-change']),
+        origin: z.enum(['user', 'agent', 'automation']),
+        actor: z.strictObject({
+          parentDispatchId: z.string().optional(),
+          agentId: z.string().optional()
+        }),
+        target: z.strictObject({
+          agentId: z.string(),
+          modelId: z.string().nullable(),
+          effort: z.string().optional(),
+          providerId: z.string().optional()
+        }),
+        scope: z.strictObject({
+          hostId: z.string(),
+          workspaceId: z.string(),
+          projectId: z.string().optional()
+        })
+      })
+    ),
+    result: denyResultSchema,
+    mutable: [],
+    deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
+    summary: 'Check the resolved agent and model before dispatch. A handler can only pass or deny.'
+  },
   'agent.launch.before': {
     payload: agentLaunchBeforeHookPayloadSchema,
     result: denyResultSchema,

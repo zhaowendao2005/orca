@@ -1,3 +1,4 @@
+import { releaseHarnessTask } from '../../../../orchestration/workers/turn-stops/managed-acp-turn'
 import { stampWorkerChatActsFor } from '../../../../../bots/team-share/bot-share-chats'
 import { closeStructuredAgentSessionChild } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 /** Create structured workers directly; attach is not readiness, so hold the preamble until the agent takes it.
@@ -14,7 +15,6 @@ import {
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
 import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -55,6 +55,7 @@ export function releaseStructuredWorkerSession(
   if (!workerSessionId) {
     return
   }
+  releaseHarnessTask(workerSessionId)
   const handle = handlesBySessionId.get(workerSessionId)
   if (handle) {
     handlesBySessionId.delete(workerSessionId)
@@ -130,7 +131,7 @@ async function stampWorkerChat(
 export async function createStructuredWorkerSession(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
-  agent: TuiAgent
+  agent: string
   dispatchId: string
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>

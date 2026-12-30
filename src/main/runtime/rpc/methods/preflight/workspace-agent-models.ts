@@ -1,3 +1,5 @@
+import { harnessCatalog, pluginHarness } from '../../../../plugins/agent-harness'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { z } from 'zod'
 import { installedAgentRefusal } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { PreflightAgentModels } from '../../../../../shared/rpc-contract/preflight/preflight-params'
@@ -33,6 +35,16 @@ export function readWorkspaceAgentModels(
           'resource_server_mismatch',
           'Orca could not verify the workspace folder for this model catalog.'
         )
+      }
+      if (!isTuiAgent(agent)) {
+        const harness = pluginHarness(agent)
+        if (!harness || params.worktreeHostId !== 'local') {
+          throw new OrchestrationError(
+            'agent_unconfigured',
+            'No local ACP harness was approved for this agent.'
+          )
+        }
+        return harnessCatalog(harness, params.worktreeId)
       }
       const { agents, settings } = await readInstalledAgentsOnHost(ctx.runtime, host, agent)
       const refusal = installedAgentRefusal(agent, agents, settings.disabledTuiAgents)

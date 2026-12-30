@@ -1,3 +1,5 @@
+import { registerPluginHarnesses, verifyHarnessGrant } from '../../agent-harness'
+import type { PluginManifest } from '../../../../shared/plugins/manifest/plugin-manifest'
 import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
 import type { PluginWorkerPanelPost } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import { startPluginWorker } from '../parent-process/plugin-host-process'
@@ -12,6 +14,8 @@ export type PluginWorkerSpawnSpec = {
   pluginKey: string
   rootDir: string
   mainEntry: string
+  agentHarnesses?: PluginManifest['contributes']['agentHarnesses']
+  verifyHarness?: () => Promise<void>
   manifestRevision?: string
   /** Tree identity the user approved, so changed bytes count as a new revision. */
   reviewedContentHash?: string | null
@@ -54,6 +58,7 @@ export type StartedPluginWorker = {
   generation: number
   handle: PluginWorkerHandle
   lease: PluginWorkerSlotLease
+  unregister?: () => void
   completeStart(): { exited: boolean; code: number | null }
 }
 
@@ -75,6 +80,7 @@ export async function startPluginWorkerAttempt(options: {
 }): Promise<StartedPluginWorker> {
   const lease = await options.slots.acquire(options.signal)
   let handle: PluginWorkerHandle | null = null
+  let unregister: (() => void) | undefined
   let retained = false
   try {
     options.assertActive()
@@ -91,17 +97,32 @@ export async function startPluginWorkerAttempt(options: {
       grantedCapabilities: options.spec.grantedCapabilities,
       allowProposed: options.spec.allowProposed === true,
       holdsConnection: options.spec.holdsConnection === true,
-      executeHostCall: options.executeHostCall,
+      executeHostCall: (method, params, signal) =>
+        method === 'agentHarness.verify'
+          ? verifyHarnessGrant(options.spec.pluginKey, params).then(
+              () => ({ ok: true as const, value: true }),
+              () => ({
+                ok: false as const,
+                code: 'action_failed' as const,
+                error: 'ACP grant rejected'
+              })
+            )
+          : options.executeHostCall(method, params, signal),
       onPanelPost: options.onPanelPost,
       log: options.log,
       signal: options.signal
     })
     options.assertActive()
     options.checkReady?.(handle)
+    if (options.spec.agentHarnesses?.length) {
+      unregister = await registerPluginHarnesses(options.spec, handle)
+      options.assertActive()
+    }
     let startCompleted = false
     let earlyExit = false
     let earlyExitCode: number | null = null
     const worker: StartedPluginWorker = {
+      unregister,
       spec: options.spec,
       generation: options.generation,
       handle,
@@ -122,6 +143,7 @@ export async function startPluginWorkerAttempt(options: {
     retained = true
     return worker
   } catch (error) {
+    unregister?.()
     if (handle) {
       await options.close(handle)
     }
