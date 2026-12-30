@@ -1,4 +1,4 @@
-import { PersonalProfileSwitch } from '../sidebar/chrome/PersonalProfileSwitch'
+import { PersonalProfileSwitch, usePersonalProfile } from '../sidebar/chrome/PersonalProfileSwitch'
 import { appStoreActions } from '@/store/actions'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -136,8 +136,12 @@ export function AppRail({
   const revealCurrentShown = workspacesActive && listVisible
   // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
+  const personalProfile = usePersonalProfile()
   const fixedExtraSlots =
-    (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
+    (activityInbox ? 1 : 0) +
+    (revealCurrentShown ? 1 : 0) +
+    (workspaceBoardShown ? 1 : 0) +
+    (personalProfile ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
     Math.max(0, capacity - fixedExtraSlots)
@@ -151,6 +155,7 @@ export function AppRail({
     ...(activityInbox ? (['activity'] as const) : []),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
+    ...(personalProfile ? (['personalProfile'] as const) : []),
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
     'account'
@@ -419,13 +424,18 @@ export function AppRail({
           )}
         </div>
         <div className="flex flex-col items-center gap-3.5">
+          {personalProfile ? (
+            <PersonalProfileSwitch
+              profile={personalProfile}
+              tabStop={tabStopItem === 'personalProfile'}
+            />
+          ) : null}
           {revealCurrentShown ? (
             <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
           ) : null}
           {workspaceBoardShown ? (
             <WorkspaceBoardRailButton tabStop={tabStopItem === 'workspaceBoard'} />
           ) : null}
-          {!listVisible && <PersonalProfileSwitch compact />}
           <AppRailAccountMenu
             help={help}
             milestones={milestones}

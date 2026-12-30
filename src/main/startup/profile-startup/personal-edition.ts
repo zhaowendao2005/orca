@@ -4,7 +4,12 @@ import { app } from 'electron'
 import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import editions from '../../../shared/app-lifecycle/identity/personal-editions.json'
+import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
 import { openPersonalProfileFixture, type PersonalProfileFixture } from './personal-profile-fixture'
+import {
+  requireSettledUpdate,
+  withPersonalOperation
+} from '../../updater/personal/personal-update-guard'
 
 export type PersonalEdition = keyof typeof editions
 type PersonalIdentity = (typeof editions)[PersonalEdition]
@@ -19,14 +24,69 @@ export function getPersonalHandoff() {
 }
 
 export function getPersonalProfileMode() {
-  return handoff?.mode ?? fixture?.mode
+  return (
+    handoff?.mode ?? fixture?.mode ?? (activeEdition === 'development' ? 'development' : undefined)
+  )
+}
+
+export function getPersonalProfilePaths(): AppIdentity['personalPaths'] {
+  if (activeEdition !== 'development' || process.platform !== 'darwin') {
+    return
+  }
+  if (handoff) {
+    return {
+      development: handoff.development,
+      production: handoff.production,
+      warning: handoff.warning
+    }
+  }
+  if (fixture) {
+    return {
+      development: join(fixture.root, 'development'),
+      production: join(fixture.root, 'simulated-production'),
+      access: 'fixture'
+    }
+  }
+  return {
+    development: app.getPath('userData'),
+    production: join(app.getPath('appData'), 'orca'),
+    access: 'preview'
+  }
 }
 
 export async function switchPersonalProfile(expected: unknown): Promise<void> {
-  if (!handoff) {
-    throw new Error('仅限本机 Mac 开发版切换数据。')
+  if (fixture && process.platform === 'darwin') {
+    const simulation = fixture
+    if (expected !== (simulation.mode === 'simulated-production' ? 'production' : 'development')) {
+      throw new Error('模拟数据模式已变化。')
+    }
+    return withPersonalOperation(simulation.profile, 'switch', async () => {
+      const cancel = simulation.planSwitch()
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const restart = () => {
+            clearTimeout(timer)
+            app.relaunch()
+            resolve()
+          }
+          const timer = setTimeout(() => {
+            app.off('quit', restart)
+            reject(new Error('模拟切换已取消或超时。'))
+          }, 25000)
+          app.once('quit', restart)
+          app.quit()
+        })
+      } catch (error) {
+        cancel()
+        throw error
+      }
+    })
   }
-  await handoff.switch(expected)
+  if (!handoff) {
+    throw new Error('真实数据切换需要带签名的 Mac 个人开发版。')
+  }
+  const owner = handoff
+  await withPersonalOperation(owner.development, 'switch', () => owner.switch(expected))
 }
 
 export function getPersonalEdition(): PersonalEdition | null {
@@ -87,6 +147,9 @@ export function configurePersonalEdition(): void {
     fixture = openPersonalProfileFixture(rawFixture)
     app.once('quit', fixture.release)
     app.commandLine.appendSwitch('use-mock-keychain')
+  }
+  if (process.platform === 'darwin') {
+    requireSettledUpdate(fixture?.profile ?? join(appData, identity.name))
   }
   const development = fixture?.profile ?? preparePersonalDirectory(appData, identity.name)
   if (app.isPackaged && process.platform === 'darwin' && edition === 'development') {

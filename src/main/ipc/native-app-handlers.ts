@@ -7,7 +7,7 @@ import { setMainUiLanguage } from '../i18n/main-i18n'
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { rebuildAppMenu } from '../menu/register-app-menu'
 import {
-  getPersonalHandoff,
+  getPersonalProfilePaths,
   getPersonalProfileMode,
   switchPersonalProfile
 } from '../startup/profile-startup/personal-edition'
@@ -101,20 +101,13 @@ export function registerNativeAppHandlers(
   })
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
     const identity = getDevInstanceIdentity(!app.isPackaged)
-    const handoff = getPersonalHandoff()
     return {
       name: identity.name,
       ...(identity.personalEdition
         ? {
             personalEdition: identity.personalEdition,
             personalProfileMode: getPersonalProfileMode(),
-            personalPaths: handoff
-              ? {
-                  development: handoff.development,
-                  production: handoff.production,
-                  warning: handoff.warning
-                }
-              : undefined
+            personalPaths: getPersonalProfilePaths()
           }
         : {}),
       isDev: identity.isDev,
