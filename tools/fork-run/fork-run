@@ -1,0 +1,16 @@
+#!/usr/bin/env node
+const received = Date.now()
+process.env.ORCA_BACKGROUND_LAUNCH = '1'
+process.umask(0o077)
+import('./main.mjs')
+  .then(({ main }) => main(received))
+  .catch((error) => {
+    console.log(
+      JSON.stringify({
+        ok: false,
+        error: error.code || 'INVALID_REQUEST',
+        message: error.safe || 'Check arguments with fork-run help'
+      })
+    )
+    process.exitCode = 1
+  })

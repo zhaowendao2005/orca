@@ -1,0 +1,60 @@
+function demoRecords() {
+  const mk = (sid, parent, title, agent, model, turn, req, off, input, output, read, ttft, decode, tool, ok = true) => ({
+    id: sid + '-' + turn + '-' + req + '-' + off,
+    ts: (END - off) * 1000,
+    session: sid, parent, agent, model, workspace: 'orca-extension', orca: true,
+    input, output, cacheRead: read, cacheWrite: 128,
+    ttft, decode, tool,
+    request: ttft + decode, duration: ttft + decode + tool,
+    ok, cost: (input * 2 + output * 10 + read * 0.2 + 256) / 1e6,
+    source: 'file', timingSource: 'measured', timeBasis: 'end',
+    turn, req, toolCount: tool ? 1 : 0,
+  });
+  const rows = [];
+  const names = {
+    root: '主代理 · 用量监控总控会话',
+    b1: '长标题：排查 Orca 扩展在超长会话标题下的拓扑布局与筛选交互边界验证实验（第一分支超长标题用于单行截断与 Tooltip 文案核对）',
+    b2: '缓存命中率分析',
+    b3: '缓存命中率分析',
+    b4: '多分支排障',
+    b5: '发布前回归检查',
+    b6: '主题与样式整理',
+    b7: '导出与归档核对',
+    b8: '性能基线与回归',
+    c1: 'L2 孙代理 · 深层压测节点',
+    c2: 'L2 叶子代理',
+    d1: 'L3 曾孙代理',
+    e1: 'L4 玄孙代理',
+  };
+  // root self rows (latest row belongs to root so default selection is root)
+  rows.push(mk('root', null, '', 'Orca', 'Claude Sonnet 4.6', 20, 1, 900, 2800, 420, 6400, 700, 1200, 900));
+  rows.push(mk('root', null, '', 'Orca', 'Claude Sonnet 4.6', 21, 1, 60, 3200, 560, 7200, 650, 1500, 0));
+  rows.push(mk('root', null, '', 'Orca', 'Claude Sonnet 4.6', 21, 2, 20, 1800, 380, 3200, 480, 900, 0));
+  // 8 L1 branches
+  rows.push(mk('b1', 'root', '', 'Codex', 'GPT-5.4', 20, 1, 820, 4100, 880, 9000, 820, 1700, 1200));
+  rows.push(mk('b1', 'root', '', 'Codex', 'GPT-5.4', 21, 1, 95, 2200, 640, 5600, 610, 1300, 0));
+  rows.push(mk('b2', 'root', '', 'Claude Code', 'Claude Sonnet 4.6', 20, 1, 790, 3400, 710, 8800, 750, 1500, 0));
+  rows.push(mk('b3', 'root', '', 'Claude Code', 'Claude Opus 4.6', 20, 1, 760, 2900, 520, 4300, 690, 1100, 600));
+  rows.push(mk('b2', 'root', '', 'Claude Code', 'Claude Sonnet 4.6', 21, 1, 110, 1600, 450, 3900, 520, 1000, 0));
+  rows.push(mk('b3', 'root', '', 'Claude Code', 'Claude Opus 4.6', 21, 1, 85, 1400, 330, 2800, 460, 800, 0));
+  // b4 -> c1 -> d1 -> e1 ; b4 -> c2 leaf
+  rows.push(mk('b4', 'root', '', 'Pi', 'DeepSeek V4.1 Flash', 20, 1, 740, 3100, 620, 6800, 640, 1400, 1400));
+  rows.push(mk('b4', 'root', '', 'Pi', 'DeepSeek V4.1 Flash', 21, 1, 130, 1900, 410, 4100, 500, 950, 0));
+  rows.push(mk('c1', 'b4', '', 'Pi', 'DeepSeek V4.1 Flash', 20, 1, 700, 2500, 500, 5200, 610, 1250, 0));
+  rows.push(mk('c1', 'b4', '', 'Pi', 'DeepSeek V4.1 Flash', 21, 1, 105, 1350, 320, 2400, 440, 820, 500));
+  rows.push(mk('c2', 'b4', '', 'DeepSeek Harness', 'Gemini Helium', 20, 1, 670, 1200, 280, 2100, 430, 760, 0));
+  rows.push(mk('d1', 'c1', '', 'DeepSeek Harness', 'Gemini Helium', 20, 1, 640, 2050, 440, 4700, 560, 1100, 300));
+  rows.push(mk('d1', 'c1', '', 'DeepSeek Harness', 'Gemini Helium', 21, 1, 100, 980, 260, 1800, 390, 720, 0));
+  rows.push(mk('e1', 'd1', '', 'DeepSeek Harness', 'DeepSeek V4.1 Pro', 20, 1, 610, 1500, 350, 3000, 460, 900, 0));
+  // remaining L1 leaves
+  for (const [i, sid] of ['b5','b6','b7','b8'].entries()) {
+    const off = 580 - i * 40;
+    rows.push(mk(sid, 'root', '', 'Gemini CLI', 'Gemini Helium', 20, 1, off, 1100 + i * 300, 300 + i * 60, 2200 + i * 900, 500 + i * 30, 900 + i * 70, i === 1 ? 700 : 0));
+    rows.push(mk(sid, 'root', '', 'Gemini CLI', 'Gemini Helium', 21, 1, 80 - i * 5, 900 + i * 200, 240 + i * 50, 1600 + i * 600, 420 + i * 20, 800 + i * 50, 0));
+  }
+  for (const [id, title] of Object.entries(names)) {
+    const s = sessions[getSid(id)];
+    s.name = esc(title);
+  }
+  return rows.sort((a, b) => b.ts - a.ts);
+}

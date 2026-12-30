@@ -1,0 +1,23 @@
+{
+  "html": { "kind": "html" },
+  "panel": { "kind": "panel", "width": 700, "height": 900, "scale": 2 },
+  "menus": {
+    "kind": "html",
+    "width": 1440,
+    "height": 900,
+    "steps": [
+      { "click": "[data-variant=v1]" },
+      { "visible": "#drawer[aria-hidden=false] .v1-grid [aria-checked=true]" },
+      { "shot": "01-grid" },
+      { "click": "[data-variant=v2]" },
+      { "visible": "#drawer[aria-hidden=false] .v2-list [aria-checked=true]" },
+      { "shot": "02-list" },
+      { "click": "[data-variant=v3]" },
+      { "visible": "#drawer[aria-hidden=false] .v3-pins > [data-tool]:first-child" },
+      { "visible": "#drawer .v3-peers > [data-tool]:first-child" },
+      { "shot": "03-pins" }
+    ]
+  },
+  "topology": { "kind": "topology", "scale": 2, "hash": "tree" },
+  "dev": { "kind": "dev", "width": 1280, "height": 800 }
+}
