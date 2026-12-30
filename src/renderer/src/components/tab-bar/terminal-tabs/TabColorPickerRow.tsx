@@ -17,7 +17,7 @@ const SWATCH_STEP_PX = 24
 const EDGE_CLEARANCE_PX = 22
 const TRACK_INSET_PX = 4
 
-const TAB_COLORS = [
+export const TAB_COLORS = [
   {
     get label() {
       return translate('auto.components.tab.bar.SortableTabContextMenu.20baa43c05', 'None')

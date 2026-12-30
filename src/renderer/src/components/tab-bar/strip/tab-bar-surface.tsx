@@ -1,3 +1,5 @@
+import { TabBundleOverview } from '../bundles/TabBundleControls'
+import type { BundleSlot } from '../bundles/use-tab-bundles'
 import React from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
@@ -54,6 +56,7 @@ export function renderTabBarSurface(
     createMenu,
     itemProjection,
     strip,
+    bundleSlots,
     tabStripNavigation,
     tabStripDragScroll,
     activeClientHostedBrowserRowId,
@@ -71,6 +74,7 @@ export function renderTabBarSurface(
     itemProjection: TabBarItemProjection
     /** What renders: a pinned bot Home in its own slot, then the scrolling strip's tabs. */
     strip: RenderedTabStrip
+    bundleSlots?: BundleSlot[]
     tabStripNavigation: ReturnType<typeof useTabStripOverflowNavigation>
     tabStripDragScroll: ReturnType<typeof useTabStripDragScrollHandlers>
     activeClientHostedBrowserRowId: string | null
@@ -116,6 +120,7 @@ export function renderTabBarSurface(
       disambiguatedTerminalTitles: itemProjection.disambiguatedTerminalTitles,
       activeClientHostedBrowserRowId,
       segments,
+      bundleSlots: itemOffset === pinnedCount ? bundleSlots : undefined,
       itemOffset
     })
 
@@ -156,6 +161,7 @@ export function renderTabBarSurface(
         stripRef={tabStripRef}
         subscribeToStripResize={subscribeToStripResize}
         sortableIds={sortableIds}
+        bundleSlots={bundleSlots}
         activeVisibleTabId={activeVisibleTabId}
         renderStrip={(segments) => (
           <div
@@ -220,6 +226,7 @@ export function renderTabBarSurface(
           </TooltipContent>
         </Tooltip>
       ) : null}
+      {bundleSlots && <TabBundleOverview />}
       <DropdownMenu
         open={newTabMenuOpen}
         onOpenChange={setNewTabMenuOpen}

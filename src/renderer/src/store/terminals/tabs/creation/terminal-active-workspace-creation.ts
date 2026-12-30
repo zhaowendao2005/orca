@@ -34,7 +34,7 @@ export async function openNewTerminalTabInWorkspace(
     shell?: string
     command?: string
     /** Told once a terminal opened, so a refused one leaves the caller its command. */
-    onOpened?: () => void
+    onOpened?: (terminalId?: string) => void
   } = {}
 ): Promise<void> {
   const { split, shell, command, onOpened } = options
@@ -84,7 +84,7 @@ export async function openNewTerminalTabInWorkspace(
         { userAct: true }
       )
       if (outcome.status === 'created') {
-        onOpened?.()
+        onOpened?.(outcome.mirroredTabId)
       }
     } finally {
       // Host acceptance can settle before its tab is mirrored; keep only a populated split.
@@ -112,11 +112,11 @@ export async function openNewTerminalTabInWorkspace(
       (await pending.settled) !== 'dropped' &&
       get().tabsByWorktree[worktreeId]?.some((tab) => tab.id === terminal.id)
     ) {
-      onOpened()
+      onOpened(terminal.id)
     }
     return
   }
-  onOpened?.()
+  onOpened?.(terminal.id)
   get().setActiveTab(terminal.id)
   get().setActiveTabType('terminal', worktreeId)
   const latest = get()

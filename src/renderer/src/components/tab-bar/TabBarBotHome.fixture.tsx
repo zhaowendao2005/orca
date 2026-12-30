@@ -1,3 +1,6 @@
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
+import { createBundleState } from './bundles/tab-bundle-state'
 import { useState } from 'react'
 import { DndContext } from '@dnd-kit/core'
 import { defineFixture } from '../../component-fixtures/component-fixture'
@@ -232,4 +235,38 @@ export const homeBesideActiveSideChat = defineFixture({
   store: STORE,
   setup,
   render: () => <BotHomeTabsFixture sideChats={3} activeSideIndex={0} />
+})
+
+export const groupedChats = defineFixture({
+  width: 820,
+  store: {
+    ...STORE,
+    activeOrcaProfileId: 'fixture-groups',
+    folderWorkspaces: [
+      makeFolderWorkspace({ id: bot.folderWorkspaceId, executionHostId: 'local' })
+    ],
+    unifiedTabsByWorktree: {
+      [WORKSPACE_ID]: SIDE_TITLES.map((title, i) =>
+        chatTab(`side-${i}`, `side-chat-${i}`, title, i + 1)
+      )
+    }
+  },
+  setup: () => {
+    const pending = () => new Promise<never>(() => {})
+    Reflect.set(window.api, 'runtime', { ...window.api.runtime, call: pending })
+    Reflect.set(window.api, 'runtimeEnvironments', {
+      ...window.api.runtimeEnvironments,
+      call: pending
+    })
+    setup()
+    createBundleState('fixture-groups', 'local', WORKSPACE_ID, GROUP_ID).save([
+      { id: 'plan', title: 'Plan', color: 1, members: ['side-0', 'side-1'], collapsed: false },
+      { id: 'ship', title: 'Ship', color: 2, members: ['side-2', 'side-3'], collapsed: true }
+    ])
+  },
+  render: () => (
+    <ConfirmationDialogProvider>
+      <BotHomeTabsFixture sideChats={4} />
+    </ConfirmationDialogProvider>
+  )
 })

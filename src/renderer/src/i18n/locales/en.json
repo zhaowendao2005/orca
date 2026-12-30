@@ -36941,6 +36941,30 @@
       "home": "A managed agent's Home Chat can't be deleted"
     }
   },
+  "tabBundles": {
+    "overview": "Browse tab groups",
+    "moveError": "Could not confirm the new tab order.",
+    "storageError": "Could not save tab groups.",
+    "new": "New tab group…",
+    "move": "Move to group",
+    "remove": "Remove from group",
+    "edit": "Rename and change color",
+    "create": "New tab group",
+    "name": "Group name",
+    "duplicate": "A group with this name already exists.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "submit": "Create",
+    "confirm": "Close {{count}} tabs in “{{title}}”?",
+    "description": "Pinned tabs stay open. You will be asked about unsaved changes.",
+    "close": "Close group",
+    "summary": "{{title}}, {{count}} tabs",
+    "expand": "Expand group",
+    "collapse": "Collapse group",
+    "add": "New terminal in group",
+    "tabs": "Tabs in group",
+    "ungroup": "Ungroup"
+  },
   "activityBar": {
     "picker": "Switch sidebar tool",
     "pinError": "Could not save pinned tools.",

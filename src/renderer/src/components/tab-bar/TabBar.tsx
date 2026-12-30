@@ -1,3 +1,10 @@
+import {
+  TabBundleColors,
+  TabBundleContext,
+  useTabBundles,
+  useBundleDropTarget
+} from './bundles/use-tab-bundles'
+import { TabBundleDialog } from './bundles/TabBundleControls'
 import { useChatTabOwner } from '@/runtime/native-chat/naming/structured-conversation-name'
 import React, { useCallback, useMemo } from 'react'
 import { useTabStripOverflowNavigation } from './strip/tab-strip-overflow-navigation'
@@ -144,33 +151,42 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     groupActiveTabId: props.groupActiveTabId ?? null
   })
   const clientHostedBrowserRows = props.clientHostedBrowserRows ?? EMPTY_ROWS
+  const bundles = useTabBundles(
+    worktreeId,
+    runtime,
+    orderedItems,
+    pinnedHomeId,
+    itemProjection.activeVisibleTabId,
+    itemActions
+  )
+  const renderedIds = useMemo(
+    () => (bundles.bundles.length ? bundles.slots.map((slot) => slot.id) : stripSortableIds),
+    [bundles.slots, bundles.bundles.length, stripSortableIds]
+  )
   const slotIds = useMemo(
-    () => [...stripSortableIds, ...clientHostedBrowserRows.map((row) => row.browserPageId)],
-    [clientHostedBrowserRows, stripSortableIds]
+    () => [...renderedIds, ...clientHostedBrowserRows.map((row) => row.browserPageId)],
+    [clientHostedBrowserRows, renderedIds]
   )
   // Why memoized: the key spans every tab, and a windowed strip re-renders as it scrolls.
   const stripLayoutKey = useMemo(
     () =>
       [
         itemProjection.tabStripLayoutKey,
+        ...(bundles.bundles.length ? renderedIds : []),
         ...clientHostedBrowserRows.map((row) => row.browserPageId)
       ].join('|'),
-    [clientHostedBrowserRows, itemProjection.tabStripLayoutKey]
+    [clientHostedBrowserRows, itemProjection.tabStripLayoutKey, bundles.bundles.length, renderedIds]
   )
   const tabStripNavigation = useTabStripOverflowNavigation({
-    activeVisibleTabId: itemProjection.activeVisibleTabId,
-    activeDockSlotId: activeClientHostedBrowserRowId ?? itemProjection.activeVisibleTabId,
+    activeVisibleTabId: bundles.activeSlot,
+    activeDockSlotId: activeClientHostedBrowserRowId ?? bundles.activeSlot,
     isFocused: props.isFocused,
     layoutKey: stripLayoutKey,
     slotIds,
     worktreeId
   })
-  useTabStripScrollMemory(
-    groupId,
-    worktreeId,
-    tabStripNavigation.tabStripRef,
-    itemProjection.activeVisibleTabId
-  )
+  useBundleDropTarget(tabStripNavigation.tabStripRef, bundles)
+  useTabStripScrollMemory(groupId, worktreeId, tabStripNavigation.tabStripRef, bundles.activeSlot)
   const attachFileDropOwner = useEditorGroupFileDropOwner({ worktreeId, groupId })
   const { clearPendingNewTabMenuFocusOnUnmount } = createMenu
   const surfaceRef = useTabBarSurfaceRef(clearPendingNewTabMenuFocusOnUnmount, attachFileDropOwner)
@@ -184,7 +200,8 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       props,
       runtime,
       createMenu,
-      itemProjection,
+      itemProjection: { ...itemProjection, activeVisibleTabId: bundles.activeSlot },
+      bundleSlots: bundles.bundles.length ? bundles.slots : undefined,
       strip: resolveRenderedTabStrip({
         itemProjection,
         pinnedSortableIds,
@@ -204,7 +221,14 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     },
     t
   )
-  return <TabStripTooltipProvider>{surface}</TabStripTooltipProvider>
+  return (
+    <TabBundleContext.Provider value={bundles}>
+      <TabBundleColors.Provider value={bundles.colors}>
+        <TabStripTooltipProvider>{surface}</TabStripTooltipProvider>
+      </TabBundleColors.Provider>
+      {bundles.dialog && <TabBundleDialog />}
+    </TabBundleContext.Provider>
+  )
 }
 
 export default React.memo(TabBarInner)

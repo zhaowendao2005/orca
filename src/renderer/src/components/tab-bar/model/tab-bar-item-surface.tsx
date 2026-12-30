@@ -1,3 +1,5 @@
+import type { BundleSlot } from '../bundles/use-tab-bundles'
+import { TabBundleHeader } from '../bundles/TabBundleControls'
 import React from 'react'
 import type { ChatTabBotLookup } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import { canToggleNativeChat } from '../../../../../shared/native-chat/native-chat-availability'
@@ -46,6 +48,7 @@ export function renderTabBarItems({
   disambiguatedTerminalTitles,
   activeClientHostedBrowserRowId,
   segments,
+  bundleSlots,
   itemOffset = 0
 }: {
   items: TabBarItem[]
@@ -55,6 +58,7 @@ export function renderTabBarItems({
   segments: readonly TabStripSegment[]
   /** Items before the strip, such as a pinned Home: segment indices start after them. */
   itemOffset?: number
+  bundleSlots?: BundleSlot[]
   props: TabBarItemSurfaceProps
   runtime: TabBarItemSurfaceRuntime
   actions: TabBarItemActions
@@ -191,7 +195,15 @@ export function renderTabBarItems({
       continue
     }
     for (let index = segment.start + itemOffset; index < segment.end + itemOffset; index++) {
-      rows.push(renderRow(items[index], index))
+      const slot = bundleSlots?.[index - itemOffset]
+      const row = slot?.index ?? index
+      rows.push(
+        slot?.header ? (
+          <TabBundleHeader key={slot.id} bundle={slot.header} />
+        ) : (
+          renderRow(items[row], row)
+        )
+      )
     }
   }
   return rows

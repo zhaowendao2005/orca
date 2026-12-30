@@ -36889,6 +36889,30 @@
       "home": "托管智能体的主聊天无法删除"
     }
   },
+  "tabBundles": {
+    "overview": "浏览标签组",
+    "moveError": "未能确认新的标签顺序。",
+    "storageError": "未能保存标签组。",
+    "new": "新建标签组…",
+    "move": "移至组",
+    "remove": "移出分组",
+    "edit": "重命名和改色",
+    "create": "新建标签组",
+    "name": "组名",
+    "duplicate": "此组名已存在。",
+    "cancel": "取消",
+    "save": "保存",
+    "submit": "创建",
+    "confirm": "关闭「{{title}}」中的 {{count}} 个标签？",
+    "description": "固定的标签会保留。若有未保存的更改，将询问如何处理。",
+    "close": "关闭组",
+    "summary": "{{title}}，{{count}} 个标签",
+    "expand": "展开组",
+    "collapse": "收起组",
+    "add": "在组内新建终端",
+    "tabs": "组内标签",
+    "ungroup": "解除分组"
+  },
   "activityBar": {
     "picker": "切换右侧工具",
     "pinError": "未能保存固定工具。",
