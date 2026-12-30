@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { execFile, spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
   existsSync,
@@ -20,8 +20,10 @@ import {
   ORCAD_LOCK_FILE_NAME
 } from '../../orcad/instance-lock/orcad-instance-lock'
 import { ownsOrcadProfileDirectory } from '../../orcad/instance-lock/orcad-instance-lock-hold'
-import { readOrcadInstanceLockRecord } from '../../orcad/instance-lock/orcad-instance-lock-record'
-import { compareOrcadProcessIdentity } from '../../orcad/instance-lock/orcad-process-start-time'
+import {
+  readOrcadInstanceLockRecord,
+  type OrcadLockRecord
+} from '../../orcad/instance-lock/orcad-instance-lock-record'
 import { ElectronSecretStore } from '../../host/electron-secret-store'
 import { PROFILE_STATE_DATABASE_SCHEMA_VERSION } from '../../persistence/profile-state/database/profile-state-database-schema'
 
@@ -193,11 +195,29 @@ export class MacProfileHandoff {
     return official.buildId
   }
 
-  private async owner(operation: 'inspect' | 'quit' | 'restore', pid = 0) {
+  private async owner(operation: 'inspect' | 'quit' | 'restore', record?: OrcadLockRecord) {
+    if (
+      record &&
+      (record.role !== 'desktop' ||
+        record.identity !== String(process.getuid?.()) ||
+        !record.startedAtMs ||
+        record.pid === process.pid)
+    ) {
+      throw new Error('生产数据锁不属于当前用户的独立桌面应用，或缺少进程启动时间')
+    }
     try {
-      await run(this.helper, [operation, String(pid), this.isolated ? 'isolated' : 'official'], {
-        timeout: 30000
-      })
+      await run(
+        this.helper,
+        [
+          operation,
+          String(record?.pid ?? 0),
+          this.isolated ? 'isolated' : 'official',
+          String(record?.startedAtMs ?? 0)
+        ],
+        {
+          timeout: 30000
+        }
+      )
     } catch (error) {
       throw new Error(
         (error as { stderr?: string }).stderr?.trim() || '无法确认官方版的身份或退出状态'
@@ -229,13 +249,15 @@ export class MacProfileHandoff {
 
   private async noWriters() {
     await this.noDaemon()
-    const result = spawnSync('/usr/sbin/lsof', ['-nP', '-Fpf', '+D', this.production], {
-      timeout: 15000,
-      encoding: 'utf8'
-    })
-    if (result.status !== 1 || result.stdout || result.stderr || result.error) {
-      throw new Error('生产目录仍有打开的文件，或无法验证写入者已停止。请退出相关应用后重试。')
+    try {
+      await run('/usr/sbin/lsof', ['-nP', '-Fpf', '+D', this.production], { timeout: 15000 })
+    } catch (error) {
+      const probe = error as { code?: number; stdout?: string; stderr?: string }
+      if (probe.code === 1 && !probe.stdout && !probe.stderr) {
+        return
+      }
     }
+    throw new Error('生产目录仍有打开的文件，或无法验证写入者已停止。请退出相关应用后重试。')
   }
 
   private async backup(id: string) {
@@ -301,16 +323,10 @@ export class MacProfileHandoff {
     const build = this.checkBuild()
     const file = join(this.production, ORCAD_LOCK_FILE_NAME)
     const owner = readOrcadInstanceLockRecord(file)
-    if (
-      existsSync(file) &&
-      (!owner ||
-        owner.role !== 'desktop' ||
-        owner.identity !== String(process.getuid?.()) ||
-        compareOrcadProcessIdentity(owner.pid, owner) !== 'matches')
-    ) {
-      throw new Error('无法确认生产目录锁的所有者，可能存在服务或残留锁')
+    if (existsSync(file) && !owner) {
+      throw new Error('生产目录锁无法读取或格式不兼容')
     }
-    await this.owner('inspect', owner?.pid)
+    await this.owner('inspect', owner ?? undefined)
     await this.noDaemon()
     const t: Ticket = {
       id: randomUUID(),
@@ -330,7 +346,7 @@ export class MacProfileHandoff {
       if (readOrcadInstanceLockRecord(file)?.nonce !== owner.nonce) {
         throw new Error('生产实例已变化')
       }
-      await this.owner('quit', owner.pid)
+      await this.owner('quit', owner)
       if (alive(owner.pid)) {
         throw new Error('生产进程尚未退出')
       }
@@ -368,11 +384,8 @@ export class MacProfileHandoff {
       }
       const file = join(this.production, ORCAD_LOCK_FILE_NAME)
       const existing = readOrcadInstanceLockRecord(file)
-      if (
-        existing?.role === 'desktop' &&
-        compareOrcadProcessIdentity(existing.pid, existing) === 'matches'
-      ) {
-        await this.owner('inspect', existing.pid)
+      if (existing) {
+        await this.owner('inspect', existing)
       } else {
         if (existsSync(file)) {
           throw new Error('生产目录锁尚未释放，暂未恢复官方版')
@@ -386,7 +399,7 @@ export class MacProfileHandoff {
         if (restored?.role !== 'desktop') {
           throw new Error('尚未确认官方版恢复，请检查生产实例')
         }
-        await this.owner('inspect', restored.pid)
+        await this.owner('inspect', restored)
       }
     }
     rmSync(this.stateFile)

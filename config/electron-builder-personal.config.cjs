@@ -80,6 +80,7 @@ async function signPersonalMac(options) {
 
 module.exports = {
   ...base,
+  files: [...base.files, '!dist{,/**/*}'],
   afterPack: async (context) => {
     if (context.electronPlatformName !== platform) {
       throw new Error('Incorrect personal build target.')

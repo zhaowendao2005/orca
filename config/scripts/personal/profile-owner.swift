@@ -8,7 +8,7 @@ func refuse(_ message: String) -> Never {
 }
 
 let args = CommandLine.arguments
-guard args.count == 4, let pid = Int32(args[2]) else { refuse("无效的切换请求") }
+guard (args.count == 4 || args.count == 5), let pid = Int32(args[2]) else { refuse("无效的切换请求") }
 let test = args[3] == "isolated"
 let home = FileManager.default.homeDirectoryForCurrentUser
 let bundle = test ? home.appendingPathComponent("Applications/Orca.app") : URL(fileURLWithPath: "/Applications/Orca.app")
@@ -69,6 +69,11 @@ guard running.count == 1, let app = running.first,
       SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &guest) == errSecSuccess,
       let guest, SecCodeCheckValidity(guest, [], requirement) == errSecSuccess
 else { refuse("目录锁与运行中的生产实例不一致，请手动检查") }
+if args.count == 5 || !test {
+    guard args.count == 5, let start = Double(args[4]), let launch = app.launchDate,
+          abs(launch.timeIntervalSince1970 * 1000 - start) <= 1500
+    else { refuse("生产版启动时间与目录锁不匹配") }
+}
 if args[1] == "quit" {
     guard app.terminate() else { refuse("生产版拒绝退出，未强制结束") }
     let deadline = Date().addingTimeInterval(20)
