@@ -1,0 +1,91 @@
+name: Personal Windows x64 validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [personal/windows-x64-validation-v1.4.327]
+    paths:
+      - .github/workflows/personal-windows-validation.yml
+      - config/electron-builder-personal-windows.config.cjs
+      - config/scripts/desktop-distribution/windows/verify-personal-windows.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-windows-x64-validation
+  cancel-in-progress: false
+
+jobs:
+  windows-x64:
+    if: github.repository == 'zhaowendao2005/orca' && github.ref == 'refs/heads/personal/windows-x64-validation-v1.4.327'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_SKIP_DEV_CLI_INSTALL: '1'
+      ORCA_PNPM_GLOBAL_VIRTUAL_STORE: '0'
+      ORCA_BUILD_OUTPUT_CACHE: '0'
+      ORCA_LOCAL_BUILD_VERSION: 1.4.327-validation.1
+      ORCA_BUILD_COMMIT: ${{ github.sha }}
+      ORCA_CLI_BUILD_COMPILER: bun
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      CARGO_BUILD_JOBS: '2'
+      npm_config_jobs: '2'
+      JOBS: '2'
+      BUN_JSC_threads: '2'
+      NODE_OPTIONS: --max-old-space-size=4096
+      TrackFileAccess: 'false'
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - name: Enable locked pnpm
+        run: |
+          corepack enable
+          pnpm --version
+      - name: Install locked dependencies without lifecycle scripts
+        timeout-minutes: 12
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts --network-concurrency=8
+          pnpm -C mobile install --frozen-lockfile --ignore-scripts --network-concurrency=8
+          pnpm rebuild bun
+          pnpm run build:packages
+          pnpm -C mobile run postinstall
+      - name: Prepare Electron native modules
+        timeout-minutes: 15
+        run: pnpm run ensure:electron-runtime
+      - name: Build Windows MSVC launchers
+        timeout-minutes: 10
+        run: |
+          node config/scripts/native-build/windows/build-windows-cli-launcher.mjs --arch x64
+          node config/scripts/native-build/windows/build-windows-agent-hook.mjs --arch x64
+      - name: Build desktop assets
+        timeout-minutes: 15
+        run: pnpm run build:desktop:assets
+      - name: Package unsigned NSIS without publishing
+        timeout-minutes: 15
+        env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+        run: node node_modules/electron-builder/cli.js --config config/electron-builder-personal-windows.config.cjs --win nsis --x64 --publish never
+      - name: Verify x64 installer payload and write SHA256
+        timeout-minutes: 5
+        run: node config/scripts/desktop-distribution/windows/verify-personal-windows.mjs
+      - name: Upload installer and verification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: orca-validation-windows-x64-${{ github.sha }}
+          path: |
+            dist/personal-windows-validation/*.exe
+            dist/personal-windows-validation/*.blockmap
+            dist/personal-windows-validation/SHA256SUMS.txt
+            dist/personal-windows-validation/validation.json
+          if-no-files-found: error
+          retention-days: 7
