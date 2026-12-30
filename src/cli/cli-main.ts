@@ -1,3 +1,4 @@
+import { personalNodePackage } from '#shared/app-lifecycle/identity/personal-package'
 // General Orca CLI dispatcher, lazy-loaded by `src/cli/index.ts` so lightweight subcommands like
 // `orca mcp stdio-bridge` never import command specs, host selectors, or environment stores.
 import {
@@ -98,6 +99,12 @@ export async function runCliMain(
     COMMAND_SPECS,
     parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
   )
+  if (personalNodePackage() && ['serve', 'profile', 'update'].includes(parsed.commandPath[0])) {
+    throw new RuntimeClientError(
+      'unsupported_runtime',
+      'Personal desktop packages disable standalone profile writers and official updates.'
+    )
+  }
   const helpPath = resolveHelpPath(parsed) ?? (parsed.commandPath.length === 0 ? [] : null)
   if (helpPath !== null) {
     printHelp(COMMAND_SPECS, helpPath)

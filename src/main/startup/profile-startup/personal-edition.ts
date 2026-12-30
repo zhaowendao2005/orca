@@ -1,3 +1,4 @@
+import { personalPackage } from '../../../shared/app-lifecycle/identity/personal-package'
 import { app } from 'electron'
 import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -44,8 +45,10 @@ export function isPersonalEdition(value: unknown): value is PersonalEdition {
 }
 
 export function configurePersonalEdition(): void {
+  const marker = app.isPackaged ? personalPackage(process.resourcesPath) : undefined
   if (app.isPackaged) {
     if (
+      !marker &&
       !Object.values(editions).some((identity) =>
         [identity.name, identity.packageName].includes(app.getName())
       )
@@ -65,7 +68,7 @@ export function configurePersonalEdition(): void {
   }
 
   const identity = editions[edition]
-  if (app.isPackaged && manifest.name !== identity.packageName) {
+  if (app.isPackaged && (marker !== edition || manifest.name !== identity.packageName)) {
     throw new Error('Personal packaging metadata does not match the desktop edition.')
   }
   if (process.argv.includes('--serve') || process.argv.includes('serve')) {
@@ -89,6 +92,17 @@ export function configurePersonalEdition(): void {
   app.setPath('userData', root)
   app.setPath('sessionData', sessionData)
   app.setName(identity.name)
+  process.env.ORCA_PERSONAL_BUNDLE_ID = identity.id
+  process.env.ORCA_DISABLE_BUN_AOT_RUNTIME = '1'
+  process.env.ORCA_USER_DATA = root
+  process.env.ORCA_USER_DATA_PATH = root
+  if (app.isPackaged) {
+    process.env.ORCA_CLI_COMMAND = join(
+      process.resourcesPath,
+      'bin',
+      process.platform === 'win32' ? 'orca.exe' : 'orca'
+    )
+  }
   if (process.platform === 'win32') {
     app.setAppUserModelId(identity.id)
   } else if (process.platform === 'darwin') {

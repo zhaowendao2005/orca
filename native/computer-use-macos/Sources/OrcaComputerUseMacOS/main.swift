@@ -5664,6 +5664,22 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
     guard isBunSidecar || processCommand(pid).map(AgentPeerCommandPolicy.isElectronSidecar) == true else {
         return false
     }
+    if let helper = Bundle.main.bundleIdentifier, helper.hasPrefix("io.github.zhaowendao2005.orca.personal") {
+        guard helper.hasSuffix(".computer-use"), let audit = peerAuditToken(fd) else { return false }
+        let parent = String(helper.dropLast(".computer-use".count))
+        guard ["io.github.zhaowendao2005.orca.personal.dev", "io.github.zhaowendao2005.orca.personal"].contains(parent) else { return false }
+        var token = audit
+        let data = Data(bytes: &token, count: MemoryLayout<audit_token_t>.size)
+        let attributes = [kSecGuestAttributeAudit as String: data] as CFDictionary
+        var peer: SecCode?
+        var requirement: SecRequirement?
+        let rule = "(identifier \"\(parent)\" or identifier \"\(parent).helper\") and certificate leaf = H\"61746F74008AE323C7F46318C714F103A9683CB0\""
+        guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &peer) == errSecSuccess,
+              let peer,
+              SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
+              let requirement else { return false }
+        return SecCodeCheckValidity(peer, [], requirement) == errSecSuccess
+    }
     // Release-signed helpers require cryptographic SecCode verification via LOCAL_PEERTOKEN.
     if let expectedTeamId = requiredPeerTeamIdentifier {
         guard let auditToken = peerAuditToken(fd) else {

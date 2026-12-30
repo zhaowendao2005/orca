@@ -1,3 +1,6 @@
+import { personalNodePackage } from '../../../shared/app-lifecycle/identity/personal-package'
+import editions from '../../../shared/app-lifecycle/identity/personal-editions.json'
+import { basename, resolve } from 'node:path'
 import process from 'node:process'
 import { startBackendCore } from '../../backend/core-runtime'
 import { resolveUserDataPath } from './orcad-app-paths'
@@ -12,6 +15,15 @@ import { trackManagedProviderRelayOwnership } from '../../provider-relay/provide
 
 /** Resolve after transport readiness publishes the desktop-compatible serve payload. */
 export async function startOrcad(options: OrcadOptions = {}): Promise<OrcadHandle> {
+  if (
+    personalNodePackage() ||
+    process.env.ORCA_PERSONAL_BUNDLE_ID ||
+    Object.values(editions).some(
+      ({ name }) => name.toLowerCase() === basename(resolve(resolveUserDataPath())).toLowerCase()
+    )
+  ) {
+    throw new Error('Personal desktop profiles cannot be served by orcad.')
+  }
   installOrcadHostAdapters()
   trackManagedProviderRelayOwnership()
   // Worker-row writers read the boot id synchronously; prime it before any worker starts.

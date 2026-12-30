@@ -26,9 +26,10 @@ registerUpdaterService({
   getUpdateStatus: () => updater.getUpdateStatus(),
   isQuittingForUpdate: () => updater.isQuittingForUpdate(),
   isNativeUpdateInstallUnderWay: () => updater.isNativeUpdateInstallUnderWay(),
-  applyTeamPolicyBeforeQuit: () => updater.applyTeamPolicyBeforeQuit(),
-  recordInstallOnQuit: () => updater.recordInstallOnQuit(),
-  applyAutomaticUpdatesSetting: () => updater.applyAutomaticUpdatesSetting()
+  applyTeamPolicyBeforeQuit,
+  recordInstallOnQuit: () =>
+    personalDesktopUpdatesAreDisabled() ? Promise.resolve() : updater.recordInstallOnQuit(),
+  applyAutomaticUpdatesSetting
 })
 
 export function resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
@@ -81,30 +82,37 @@ export function installRemoteServerUpdate(
 }
 
 export function checkForUpdates(): void {
+  if (personalDesktopUpdatesAreDisabled()) return
   updater.checkForUpdates()
 }
 
 export function checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
+  if (personalDesktopUpdatesAreDisabled()) return
   updater.checkForUpdatesFromMenu(options)
 }
 
 export function applyAutomaticUpdatesSetting(): void {
+  if (personalDesktopUpdatesAreDisabled()) return
   updater.applyAutomaticUpdatesSetting()
 }
 
 export function downloadUpdate(): void {
+  if (personalDesktopUpdatesAreDisabled()) return
   updater.downloadUpdate()
 }
 
 export function quitAndInstall(): QuitAndInstallAdmission {
+  if (personalDesktopUpdatesAreDisabled()) return { accepted: false, reason: 'unsupported-install' }
   return updater.quitAndInstall('manual')
 }
 
 export function getInstallReadiness(expectedVersion?: string): InstallReadiness {
+  if (personalDesktopUpdatesAreDisabled()) return { ok: false, reason: 'unsupported-install' }
   return updater.getInstallReadiness(expectedVersion)
 }
 
 export function snoozeRequiredUpdate(): Promise<void> {
+  if (personalDesktopUpdatesAreDisabled()) return Promise.resolve()
   return updater.snoozeRequiredUpdate()
 }
 
@@ -117,14 +125,19 @@ export function isNativeUpdateInstallUnderWay(): boolean {
 }
 
 export function applyTeamPolicyBeforeQuit(): void {
+  if (personalDesktopUpdatesAreDisabled()) return
   updater.applyTeamPolicyBeforeQuit()
 }
 
 export async function getLinuxPackageInstallInstructions(): Promise<LinuxPackageInstallInstructions> {
+  if (personalDesktopUpdatesAreDisabled())
+    throw new Error('The official installer is disabled in personal editions.')
   return updater.getLinuxPackageInstallInstructions()
 }
 
 export async function showLinuxPackage(): Promise<void> {
+  if (personalDesktopUpdatesAreDisabled())
+    throw new Error('The official installer is disabled in personal editions.')
   return updater.showLinuxPackage()
 }
 
@@ -137,10 +150,12 @@ export async function listAvailableReleaseBuilds(
 }
 
 export function dismissNudge(): void {
+  if (personalDesktopUpdatesAreDisabled()) return
   updater.dismissNudge()
 }
 
 export function dismissAvailableUpdate(): void {
+  if (personalDesktopUpdatesAreDisabled()) return
   updater.dismissAvailableUpdate()
 }
 
@@ -148,5 +163,6 @@ export function setupAutoUpdater(
   mainWindow: BrowserWindow | null,
   opts?: UpdaterSetupOptions
 ): void {
+  if (personalDesktopUpdatesAreDisabled()) return
   updater.setupAutoUpdater(mainWindow, opts)
 }

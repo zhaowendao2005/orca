@@ -12,6 +12,20 @@ function real_file() {
 	done
 	echo "$(cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd)/$(basename "$source")"
 }
+launcher=$(real_file "${BASH_SOURCE[0]}")
+edition_file="$(dirname "$(dirname "$launcher")")/orca-personal-edition"
+if [[ -f "$edition_file" ]]; then
+	case "$(cat "$edition_file")" in
+		development) profile_name='Orca Personal Dev' ;;
+		production) profile_name='Orca Personal' ;;
+		*) exit 1 ;;
+	esac
+	export ORCA_CLI_COMMAND="$launcher"
+	export ORCA_DISABLE_BUN_AOT_RUNTIME=1
+	export ORCA_USER_DATA_PATH="$HOME/Library/Application Support/$profile_name"
+	export ORCA_USER_DATA="$ORCA_USER_DATA_PATH"
+	unset ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT ORCA_OPEN_COMMAND ORCA_DEV_USER_DATA_PATH
+fi
 SESSION_CLI="${ORCA_CLI_COMMAND:-}"
 if [[ $SESSION_CLI == /* ]] && [ "${ORCA_CLI_HANDOFF:-}" != "$SESSION_CLI" ] &&
 	[ -f "$SESSION_CLI" ] && [ -x "$SESSION_CLI" ] &&
@@ -48,6 +62,9 @@ if [ ! -x "$ELECTRON" ]; then
 	ELECTRON="$CONTENTS/MacOS/$bundle_executable"
 fi
 CLI="$CONTENTS/Resources/app.asar.unpacked/out/cli/index.js"
+if [[ -f "$edition_file" ]]; then
+	export ORCA_APP_EXECUTABLE="$ELECTRON"
+fi
 
 export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"
 export ORCA_NODE_REPL_EXTERNAL_MODULE="${NODE_REPL_EXTERNAL_MODULE-}"

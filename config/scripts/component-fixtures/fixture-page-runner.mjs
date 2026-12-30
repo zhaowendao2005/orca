@@ -35,7 +35,9 @@ export function createFixturePageRunner(baseUrl, browserPromise) {
     page.on('pageerror', (error) => worker.pageErrors.push(error.message))
     page.on('console', (message) => {
       if (message.type() === 'error') {
-        worker.pageErrors.push(message.text())
+        const url = message.location().url
+        const path = url.startsWith(baseUrl + '/') ? new URL(url).pathname : ''
+        worker.pageErrors.push(path ? path + ' ' + message.text() : message.text())
       }
     })
     return worker

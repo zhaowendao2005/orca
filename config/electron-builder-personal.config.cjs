@@ -1,4 +1,5 @@
 const { execFileSync } = require('node:child_process')
+const { writeFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const editions = require('../src/shared/app-lifecycle/identity/personal-editions.json')
 
@@ -25,21 +26,25 @@ if (platform !== 'darwin' && platform !== 'win32') {
 if (platform === 'darwin' && process.platform !== 'darwin') {
   throw new Error('Personal macOS builds must be signed on the local Mac.')
 }
-if (
-  platform === 'darwin' &&
-  !/^[0-9a-f]{40}$/i.test(process.env.ORCA_PERSONAL_SIGN_CERT_SHA1 ?? '')
-) {
-  throw new Error(
-    'Missing pinned macOS signing certificate. Use the personal identity setup first.'
-  )
-}
 if (platform === 'darwin') {
-  const fingerprint = process.env.ORCA_PERSONAL_SIGN_CERT_SHA1.toUpperCase()
+  const fingerprint = execFileSync(
+    '/bin/bash',
+    [resolve(__dirname, 'scripts/personal/macos-signing-identity.sh')],
+    { encoding: 'utf8' }
+  ).trim()
+  if (
+    fingerprint !== '61746F74008AE323C7F46318C714F103A9683CB0' ||
+    (process.env.ORCA_PERSONAL_SIGN_CERT_SHA1 &&
+      process.env.ORCA_PERSONAL_SIGN_CERT_SHA1.toUpperCase() !== fingerprint)
+  ) {
+    throw new Error('Refusing to change the personal signing certificate.')
+  }
+  process.env.ORCA_PERSONAL_SIGN_CERT_SHA1 = fingerprint
   process.env.CSC_NAME = fingerprint
   process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY = fingerprint
 }
 const base = require('./electron-builder.config.cjs')
-const artifactName = '${productName}-${version}-${arch}.${ext}'
+const artifactName = identity.packageName + '-${version}-${arch}.${ext}'
 
 async function signPersonalMac(options) {
   const fingerprint = process.env.ORCA_PERSONAL_SIGN_CERT_SHA1.toUpperCase()
@@ -48,6 +53,7 @@ async function signPersonalMac(options) {
     ...options,
     identity: fingerprint,
     identityValidation: false,
+    batchCodesignCalls: true,
     preAutoEntitlements: false
   })
   execFileSync('/usr/bin/codesign', [
@@ -57,10 +63,33 @@ async function signPersonalMac(options) {
     options.app
   ])
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', options.app])
+  for (const [target, suffix] of [
+    ['Helpers/Orca Agents.app', ''],
+    ['Resources/Orca Computer Use.app', '.computer-use'],
+    ['Resources/Orca Menu Bar.app', '.menu-bar'],
+    ['MacOS/orca-notification-status', '']
+  ]) {
+    execFileSync('/usr/bin/codesign', [
+      '--verify',
+      '--strict',
+      '-R=identifier "' + identity.id + suffix + '" and certificate leaf = H"' + fingerprint + '"',
+      resolve(options.app, 'Contents', target)
+    ])
+  }
 }
 
 module.exports = {
   ...base,
+  afterPack: async (context) => {
+    if (context.electronPlatformName !== platform)
+      throw new Error('Incorrect personal build target.')
+    const root =
+      platform === 'darwin'
+        ? resolve(context.appOutDir, identity.name + '.app', 'Contents', 'Resources')
+        : resolve(context.appOutDir, 'resources')
+    writeFileSync(resolve(root, 'orca-personal-edition'), edition)
+    await base.afterPack(context)
+  },
   appId: identity.id,
   productName: identity.name,
   protocols: [],
@@ -78,6 +107,7 @@ module.exports = {
   },
   mac: {
     ...base.mac,
+    fileAssociations: [],
     identity: process.env.ORCA_PERSONAL_SIGN_CERT_SHA1,
     sign: signPersonalMac,
     notarize: false,

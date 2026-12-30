@@ -1,3 +1,5 @@
+import { personalNodePackage } from '#shared/app-lifecycle/identity/personal-package'
+import editions from '#shared/app-lifecycle/identity/personal-editions.json'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync, statSync } from 'node:fs'
@@ -75,6 +77,7 @@ export function getDefaultUserDataPath(
   platform: NodeJS.Platform = process.platform,
   homeDir = homedir()
 ): string {
+  if (personalNodePackage()) return getPlatformUserDataPath(platform, homeDir)
   if (process.env.ORCA_USER_DATA_PATH) {
     return process.env.ORCA_USER_DATA_PATH
   }
@@ -86,8 +89,10 @@ export function getPlatformUserDataPath(
   platform: NodeJS.Platform = process.platform,
   homeDir = homedir()
 ): string {
+  const edition = personalNodePackage()
+  const name = edition ? editions[edition].name : 'orca'
   if (platform === 'darwin') {
-    return join(homeDir, 'Library', 'Application Support', 'orca')
+    return join(homeDir, 'Library', 'Application Support', name)
   }
   if (platform === 'win32') {
     const appData = process.env.APPDATA
@@ -97,7 +102,7 @@ export function getPlatformUserDataPath(
         'APPDATA is not set, so the Orca runtime metadata path cannot be resolved.'
       )
     }
-    return join(appData, 'orca')
+    return join(appData, name)
   }
   // Match Electron’s packaged userData path.
   return join(process.env.XDG_CONFIG_HOME || join(homeDir, '.config'), 'orca')

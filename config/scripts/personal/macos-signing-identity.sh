@@ -2,12 +2,10 @@
 set -euo pipefail
 [[ "$(uname -s)" == Darwin ]] || { echo 'This identity belongs on the local Mac.' >&2; exit 1; }
 umask 077
-name='Orca Personal Local Signing'
 store="$HOME/Library/Application Support/Orca Personal Signing"
 keychain="$HOME/Library/Keychains/login.keychain-db"
 pin="$store/certificate.sha1"
 public="$store/certificate.pem"
-lock="$store/initialize.lock"
 
 validate_pin() {
   local fingerprint="$1"
@@ -17,6 +15,13 @@ validate_pin() {
 }
 if [[ -f "$pin" ]]; then
   fingerprint=$(cat "$pin")
+  [[ -f "$public" && ! -L "$public" && ! -L "$pin" && ! -L "$store" ]] || exit 1
+  actual=$(/usr/bin/openssl x509 -in "$public" -outform DER | /usr/bin/shasum -a 256 | cut -d' ' -f1)
+  [[ "$actual" == '7c2c4dbd5cfb341f93e25f4869a87fc2978f65e39b7189b0f24861a8ab77558b' &&
+     "$fingerprint" == '61746F74008AE323C7F46318C714F103A9683CB0' ]] || {
+    echo 'The saved certificate differs from the enrolled personal identity.' >&2
+    exit 1
+  }
   validate_pin "$fingerprint" || {
     echo 'The pinned identity is not usable in the login Keychain. Restore it or set Code Signing trust for certificate.pem.' >&2
     exit 1
@@ -24,38 +29,5 @@ if [[ -f "$pin" ]]; then
   printf '%s\n' "$fingerprint"
   exit 0
 fi
-[[ ${1-} == --initialize ]] || {
-  echo 'The Orca signing identity is not initialized. Run this script once with --initialize.' >&2
-  exit 1
-}
-mkdir -p "$store"
-mkdir "$lock" || { echo 'Identity initialization is already running or needs recovery.' >&2; exit 1; }
-work=$(mktemp -d "$store/initialize.XXXXXXXX")
-cleanup() {
-  /bin/rm "$work/key.pem" "$work/certificate.pem" "$work/identity.p12" "$work/openssl.cnf" 2>/dev/null || true
-  rmdir "$work" "$lock" 2>/dev/null || true
-}
-trap cleanup EXIT
-if [[ -f "$pin" || -e "$public" ]]; then
-  echo 'An Orca signing setup already exists. Reuse its pin instead of creating another identity.' >&2
-  exit 1
-fi
-if security find-certificate -c "$name" "$keychain" >/dev/null 2>&1; then
-  echo 'An Orca signing certificate is present without a saved pin. Recover its original fingerprint before retrying.' >&2
-  exit 1
-fi
-printf '%s\n' '[req]' 'distinguished_name=dn' 'x509_extensions=ext' 'prompt=no' '[dn]' "CN=$name" '[ext]' 'keyUsage=critical,digitalSignature' 'extendedKeyUsage=critical,codeSigning' 'basicConstraints=critical,CA:false' > "$work/openssl.cnf"
-/usr/bin/openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -config "$work/openssl.cnf" -keyout "$work/key.pem" -out "$work/certificate.pem" >&2
-pass=$(/usr/bin/openssl rand -hex 24)
-export ORCA_PERSONAL_P12_PASS="$pass"
-/usr/bin/openssl pkcs12 -export -inkey "$work/key.pem" -in "$work/certificate.pem" -out "$work/identity.p12" -name "$name" -passout env:ORCA_PERSONAL_P12_PASS
-fingerprint=$(/usr/bin/openssl x509 -in "$work/certificate.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d :)
-[[ "$fingerprint" =~ ^[0-9A-F]{40}$ ]] || exit 1
-security import "$work/identity.p12" -k "$keychain" -P "$pass" -T /usr/bin/codesign >&2
-unset ORCA_PERSONAL_P12_PASS pass
-cp "$work/certificate.pem" "$public"
-printf '%s\n' "$fingerprint" > "$pin"
-echo 'macOS may ask for authentication to trust this certificate for code signing only.' >&2
-security add-trusted-cert -r trustRoot -p codeSign -k "$keychain" "$public" >&2
-validate_pin "$fingerprint" || exit 1
-printf '%s\n' "$fingerprint"
+echo 'Restore the original Orca Personal Local Signing certificate, private key, and saved pin. This installation does not rotate signing identities.' >&2
+exit 1
