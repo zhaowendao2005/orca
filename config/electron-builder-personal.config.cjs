@@ -91,7 +91,7 @@ module.exports = {
         : resolve(context.appOutDir, 'resources')
     writeFileSync(resolve(root, 'orca-personal-edition'), edition)
     await base.afterPack(context)
-    if (platform === 'darwin' && edition === 'development') {
+    if (platform === 'darwin') {
       const helper = resolve(root, '../MacOS/orca-personal-profile-owner')
       execFileSync('/usr/bin/swiftc', [
         '-O',

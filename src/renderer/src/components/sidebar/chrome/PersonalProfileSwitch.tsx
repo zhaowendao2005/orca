@@ -33,7 +33,7 @@ export function usePersonalProfile(): PersonalProfile | null {
       .then(({ personalEdition, personalProfileMode: mode, personalPaths: paths }) => {
         if (
           !cancelled &&
-          personalEdition === 'development' &&
+          (personalEdition === 'development' || personalEdition === 'production') &&
           paths &&
           (mode === 'development' ||
             mode === 'production' ||
@@ -64,8 +64,8 @@ export function PersonalProfileSwitch({
   const preview = paths.access === 'preview'
   const simulated = paths.access === 'fixture'
   const prefix = simulated ? '模拟' : ''
-  const label = `${prefix}${production ? '生产数据' : '开发数据'}`
-  const target = `${prefix}${production ? '开发数据' : '生产数据'}`
+  const label = `${prefix}${production ? '官方数据' : '个人独立数据'}`
+  const target = `${prefix}${production ? '个人独立数据' : '官方数据'}`
   const action = preview ? '查看目标' : '切换到'
   const currentPath = production ? paths.production : paths.development
   const nextPath = production ? paths.development : paths.production
@@ -148,12 +148,10 @@ export function PersonalProfileSwitch({
           <DialogTitle>{preview ? '个人版数据目录' : `切换到${target}？`}</DialogTitle>
           <DialogDescription>
             {preview
-              ? '源码开发实例仅展示路径。真实数据切换需要带签名的 Mac 个人开发版及其进程验证助手。'
+              ? '源码开发实例默认使用独立开发数据目录。打包后的 Orca Personal Release 可在此一键切换数据目录。'
               : simulated
                 ? '将重启隔离开发实例，在两个模拟目录之间切换。不会访问真实生产数据或钥匙串。'
-                : production
-                  ? '将正常退出开发版，保留对生产数据的修改，并用独立开发目录重启。此前运行的官方版会重新打开。'
-                  : '将请求官方版正常退出并备份生产目录。开发版重启后会直接读写生产数据，修改也会影响官方版。现有登录凭据可能无法解密。请先保存工作并结束终端和代理任务。'}
+                : '将自动关闭占用目标目录的旧实例与后台守护进程，然后直接切换数据目录并重启，无需手动退出。'}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1 break-all text-xs">

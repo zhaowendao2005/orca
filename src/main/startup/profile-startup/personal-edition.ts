@@ -24,13 +24,11 @@ export function getPersonalHandoff() {
 }
 
 export function getPersonalProfileMode() {
-  return (
-    handoff?.mode ?? fixture?.mode ?? (activeEdition === 'development' ? 'development' : undefined)
-  )
+  return handoff?.mode ?? fixture?.mode ?? (activeEdition !== null ? 'development' : undefined)
 }
 
 export function getPersonalProfilePaths(): AppIdentity['personalPaths'] {
-  if (activeEdition !== 'development' || process.platform !== 'darwin') {
+  if (activeEdition === null || process.platform !== 'darwin') {
     return
   }
   if (handoff) {
@@ -152,7 +150,7 @@ export function configurePersonalEdition(): void {
     requireSettledUpdate(fixture?.profile ?? join(appData, identity.name))
   }
   const development = fixture?.profile ?? preparePersonalDirectory(appData, identity.name)
-  if (app.isPackaged && process.platform === 'darwin' && edition === 'development') {
+  if (app.isPackaged && process.platform === 'darwin') {
     handoff = new MacProfileHandoff(development)
   }
   const inProduction = handoff?.mode === 'production'
