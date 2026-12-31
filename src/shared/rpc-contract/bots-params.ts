@@ -26,6 +26,21 @@ import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
 
+export const BotPolicyRequest = lazyZodSchema(() =>
+  z.strictObject({
+    botId: requiredString('Missing bot id'),
+    botToken: OptionalString,
+    operation: z.discriminatedUnion('action', [
+      z.strictObject({ action: z.literal('get') }),
+      z.strictObject({ action: z.literal('diff') }),
+      z.strictObject({ action: z.literal('set'), toml: z.string() }),
+      z.strictObject({ action: z.literal('patch'), key: z.string().min(1), value: z.string() }),
+      z.strictObject({ action: z.literal('reset'), key: z.string().min(1).optional() })
+    ])
+  })
+)
+export type BotPolicyOperation = z.infer<typeof BotPolicyRequest>['operation']
+
 /** The bot's Activity rows, as its host builds them. */
 export const BotActivityRead = lazyZodSchema(() =>
   z.object({ botId: requiredString('Missing bot id') })

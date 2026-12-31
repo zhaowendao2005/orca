@@ -28,6 +28,7 @@ import type { BotGroup } from '../bots/groups/bot-group-record-schema'
 import type { BotGroupMessage } from '../bots/groups/bot-group-schema'
 import type { BotGroupTranscript } from '../bots/groups/bot-group-transcript'
 import type { BotImportSource } from '../bots/create/bot-import'
+import type { BotPolicyView } from '../bots/settings/bot-policy'
 import type { BotNewChatAgent } from '../bots/settings/bot-agent-choices'
 import type { BotListWaits } from '../bots/automations/bot-list-waits'
 import type { Bot } from '../bots/core/bot-record-schemas'
@@ -300,6 +301,7 @@ export type BotRpcResults = {
   'bots.tools.update': { tool: BotOwnTool }
   'bots.upNext.seen': { seen: boolean }
   'bots.upNext.unseen': { unseen: Record<string, number> }
+  'bots.policy': BotPolicyView
   'bots.update': { bot: Bot }
   'bots.work.forget': { forgotten: boolean }
   'bots.work.list': BotWorkListResult

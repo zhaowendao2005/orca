@@ -27,6 +27,7 @@ import { clientAskCallerBotId } from '../../orchestration/federation/client-asks
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { BOT_LIST_METHOD } from './bots/roster/bots-list'
 import { BOT_CREATE_METHOD } from './bots/roster/bots-create'
+import { BOT_POLICY_METHOD } from './bots/bots-policy'
 import { updateBot } from './bots-update'
 import { BOT_CONNECTION_SET } from './bots/connectors/bots-connection'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots/roster/agent-choices'
@@ -141,6 +142,7 @@ export const BOT_METHODS = [
   BOT_ASKS_METHOD,
   ...BOT_CHAT_TREE_METHODS,
   ...BOT_MEMORY_METHODS,
+  BOT_POLICY_METHOD,
   defineMethod({
     name: 'bots.update',
     permission: 'workspace',

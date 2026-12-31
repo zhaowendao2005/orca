@@ -2,6 +2,7 @@
 // provider context holds. The block is the host's own: a newer build's reaches a chat on its first
 // turn under that build, and a rename on the next turn of each chat.
 
+import type { BotPolicy } from '#shared/bots/settings/bot-policy'
 import type { BotAgent } from '../../../shared/bot-types'
 import {
   formatBotRulesText,
@@ -76,7 +77,8 @@ export function resolvedBotTurnRules(
   orcaRules: BotTurnRules,
   botId: string,
   bot: BotRulesOwner | null,
-  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
+  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null,
+  policy?: BotPolicy
 ): BotTurnRules {
   const { agent, block, name, cliCommand } = orcaRules
   const nextChatApps = currentBotChatApps && agent ? currentBotChatApps(botId, agent) : null
@@ -86,7 +88,8 @@ export function resolvedBotTurnRules(
           agent,
           bot,
           nextChatApps ?? (bot ? botConnectedChatApps(bot) : undefined),
-          cliCommand
+          cliCommand,
+          policy
         )
       : block
   return { ...orcaRules, block: nextBlock, name: bot?.name ?? name }
@@ -113,11 +116,14 @@ export function withBotRulesUpdate(
   if (!send && rules.recorded === key) {
     return plan
   }
+  const withRules = (text?: string) =>
+    [send ? formatBotRulesUpdate(rules) : null, text].filter(Boolean).join('\n\n')
   return {
     ...plan,
-    text: [...(send ? [formatBotRulesUpdate(rules)] : []), ...(plan?.text ? [plan.text] : [])].join(
-      '\n\n'
-    ),
+    text: withRules(plan?.text),
+    ...(plan?.standing
+      ? { standing: { ...plan.standing, rest: withRules(plan.standing.rest) } }
+      : {}),
     instructionsKey: key,
     given: (receipt) => {
       plan?.given(receipt)
