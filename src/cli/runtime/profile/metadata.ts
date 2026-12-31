@@ -77,6 +77,9 @@ export function getDefaultUserDataPath(
   platform: NodeJS.Platform = process.platform,
   homeDir = homedir()
 ): string {
+  if (process.env.ORCA_USER_DATA_PATH && personalNodePackage()) {
+    return process.env.ORCA_USER_DATA_PATH
+  }
   if (personalNodePackage()) {
     return getPlatformUserDataPath(platform, homeDir)
   }
@@ -96,7 +99,7 @@ export function getPlatformUserDataPath(
   if (platform === 'darwin') {
     const support = join(homeDir, 'Library', 'Application Support')
     const root = join(support, name)
-    if (edition === 'development') {
+    if (edition === 'development' || edition === 'production') {
       try {
         const handoff = JSON.parse(readFileSync(join(root, 'personal-handoff.json'), 'utf8'))
         const production = join(support, 'orca')
