@@ -18,9 +18,9 @@ on:
         type: string
         required: true
       publication:
-        description: Daily release or the one-time direct download for development build 20261231.2
+        description: Daily release or the one-time direct download for development build 20261231.3
         type: choice
-        options: [daily, manual-20261231-2]
+        options: [daily, manual-20261231-3]
         default: daily
         required: true
 
@@ -41,8 +41,8 @@ jobs:
     if: >-
       github.repository == 'zhaowendao2005/orca' && github.run_attempt == 1 &&
       (inputs.publication == 'daily' ||
-       (inputs.publication == 'manual-20261231-2' && inputs.channel == 'development' &&
-        inputs.version == '1.4.214-personal.20261231.2')) &&
+       (inputs.publication == 'manual-20261231-3' && inputs.channel == 'development' &&
+        inputs.version == '1.4.214-personal.20261231.3')) &&
       ((inputs.channel == 'development' && github.ref == 'refs/heads/personal/dev-main') ||
        (inputs.channel == 'stable' && github.ref == 'refs/heads/personal/stable'))
     runs-on: ubuntu-slim

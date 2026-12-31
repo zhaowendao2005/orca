@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { personalVersion, releaseIdentity, RELEASE_REPOSITORY } from './release-manifest.mjs'
 import editions from '../../../src/shared/app-lifecycle/identity/personal-editions.json' with { type: 'json' }
 
-export const manualPublication = 'manual-20261231-2'
+export const manualPublication = 'manual-20261231-3'
 
 export function request(
   platform,
@@ -34,7 +34,7 @@ export function request(
       mac &&
       channel === 'development' &&
       day === '20261231' &&
-      version === '1.4.214-personal.20261231.2'
+      version === '1.4.214-personal.20261231.3'
     )
   ) {
     throw new Error('This manual publication is restricted to the approved Mac development build.')
