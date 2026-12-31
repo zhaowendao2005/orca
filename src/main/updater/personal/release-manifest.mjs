@@ -64,7 +64,7 @@ export async function artifactEntry(platform, file, limit = Infinity) {
   return { platform, name, size, sha256: hash.digest('hex') }
 }
 
-export function validateMetadata(manifest, expectedChannel) {
+export function validateMetadata(manifest, expectedChannel, expectedManualTag) {
   const { day, tag, channel, repository, sourceCommit, artifacts } = manifest
   const mac = manifest.schema === 2
   const edition = channel === 'development' ? editions.development : editions.production
@@ -75,7 +75,12 @@ export function validateMetadata(manifest, expectedChannel) {
     repository === RELEASE_REPOSITORY &&
     typeof day === 'string' &&
     /^20[0-9]{6}$/.test(day) &&
-    tag === `personal-${channel}-${day}` &&
+    (expectedManualTag === undefined
+      ? tag === `personal-${channel}-${day}`
+      : mac &&
+        channel === 'development' &&
+        tag === expectedManualTag &&
+        tag === `personal-manual-development-${manifest.version}`) &&
     typeof sourceCommit === 'string' &&
     /^[0-9a-f]{40}$/.test(sourceCommit) &&
     Array.isArray(artifacts) &&
@@ -101,13 +106,13 @@ export function validateMetadata(manifest, expectedChannel) {
   )
 }
 
-export function verifyReleaseMetadata({ bytes, signature, publicKey, channel }) {
+export function verifyReleaseMetadata({ bytes, signature, publicKey, channel, expectedManualTag }) {
   const key = createPublicKey(publicKey)
   if (key.asymmetricKeyType !== 'ed25519' || !verify(null, bytes, key, signature)) {
     throw new Error('The personal release manifest signature does not match the pinned key.')
   }
   const manifest = JSON.parse(bytes.toString())
-  if (!validateMetadata(manifest, channel)) {
+  if (!validateMetadata(manifest, channel, expectedManualTag)) {
     throw new Error('The release metadata does not match this channel.')
   }
   return manifest

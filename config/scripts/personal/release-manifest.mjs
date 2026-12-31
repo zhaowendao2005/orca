@@ -24,6 +24,7 @@ export async function createSignedManifest({
   darwinArm64,
   win32X64,
   version,
+  expectedManualTag,
   privateKey,
   date
 }) {
@@ -35,13 +36,14 @@ export async function createSignedManifest({
     ...(mac ? { schema: 2, version } : { schema: 1 }),
     repository: RELEASE_REPOSITORY,
     ...releaseIdentity(channel, date),
+    ...(expectedManualTag === undefined ? {} : { tag: expectedManualTag }),
     sourceCommit,
     artifacts: await Promise.all([
       artifactEntry('darwin-arm64', darwinArm64),
       ...(mac ? [] : [artifactEntry('win32-x64', win32X64)])
     ])
   }
-  if (!validateMetadata(manifest, channel)) {
+  if (!validateMetadata(manifest, channel, expectedManualTag)) {
     throw new Error('Invalid personal release metadata.')
   }
   const key = createPrivateKey(privateKey)

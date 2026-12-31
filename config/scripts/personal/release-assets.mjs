@@ -9,7 +9,7 @@ import {
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { api, pages } from './release-request.mjs'
-import { qualifyDailyRelease } from './release-candidate.mjs'
+import { qualifyDailyRelease, qualifyManualRelease } from './release-candidate.mjs'
 
 const pinnedPublicKey = readFileSync(new URL('./release.pub', import.meta.url))
 const sums = 'SHA256SUMS.txt'
@@ -42,8 +42,11 @@ export async function writeSums(directory, candidate) {
 export async function verifyFiles(directory, candidate) {
   const { channel, platform, source, version, filename } = candidate
   if (platform === 'mac') {
-    const info = await qualifyDailyRelease({ channel, directory, pinnedPublicKey })
+    const info = candidate.manual
+      ? await qualifyManualRelease({ candidate, directory, pinnedPublicKey })
+      : await qualifyDailyRelease({ channel, directory, pinnedPublicKey })
     if (
+      info.tag !== candidate.tag ||
       info.sourceCommit !== source ||
       info.version !== version ||
       info.assets.length !== 1 ||
@@ -90,14 +93,21 @@ function title({ platform, channel, version }) {
 
 export async function checkTarget(candidate, id) {
   const { prefix, tag } = candidate
+  if (candidate.manual) {
+    const head = await api(`git/ref/heads/${candidate.branch}`)
+    if (head.object.sha !== candidate.source) {
+      throw new Error('The manual release must match the current development branch.')
+    }
+  }
   for await (const row of pages('releases')) {
     if (row.tag_name === candidate.stagingTag && row.id !== id) {
       throw new Error('A draft already exists for this version. Review it before retrying.')
     }
-    if (!new RegExp(`^${prefix}20[0-9]{6}$`).test(row.tag_name)) {
-      continue
-    }
-    if (row.tag_name >= tag) {
+    if (
+      row.tag_name === tag ||
+      (new RegExp(`^${prefix}20[0-9]{6}$`).test(row.tag_name) &&
+        row.tag_name > prefix + candidate.day)
+    ) {
       throw new Error(`Conflicting or newer release: ${row.tag_name}`)
     }
   }

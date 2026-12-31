@@ -2,7 +2,16 @@ import { readFileSync } from 'node:fs'
 import { personalVersion, releaseIdentity, RELEASE_REPOSITORY } from './release-manifest.mjs'
 import editions from '../../../src/shared/app-lifecycle/identity/personal-editions.json' with { type: 'json' }
 
-export function request(platform, channel, version, source, now = new Date()) {
+export const manualPublication = 'manual-20261231-2'
+
+export function request(
+  platform,
+  channel,
+  version,
+  source,
+  now = new Date(),
+  publication = 'daily'
+) {
   const identity = releaseIdentity(channel, now)
   const { day } = personalVersion(version)
   const base = JSON.parse(readFileSync('package.json', 'utf8')).version.split('-')[0]
@@ -17,6 +26,19 @@ export function request(platform, channel, version, source, now = new Date()) {
   const edition = channel === 'development' ? 'development' : 'production'
   const branch = channel === 'development' ? 'personal/dev-main' : 'personal/stable'
   const mac = platform === 'mac'
+  const manual = publication === manualPublication
+  if (
+    publication !== 'daily' &&
+    !(
+      manual &&
+      mac &&
+      channel === 'development' &&
+      day === '20261231' &&
+      version === '1.4.214-personal.20261231.2'
+    )
+  ) {
+    throw new Error('This manual publication is restricted to the approved Mac development build.')
+  }
   const prefix = mac ? `personal-${channel}-` : `personal-windows-${channel}-`
   const filename = `${editions[edition].packageName}-${version}${mac ? '-arm64.zip' : '-x64.exe'}`
   return {
@@ -29,8 +51,11 @@ export function request(platform, channel, version, source, now = new Date()) {
     branch,
     prefix,
     filename,
-    tag: prefix + day,
-    stagingTag: `${prefix}stage-${version}`,
+    ...(manual ? { manual: true } : {}),
+    tag: manual ? `personal-manual-development-${version}` : prefix + day,
+    stagingTag: manual
+      ? `personal-manual-development-stage-${version}`
+      : `${prefix}stage-${version}`,
     prerelease: channel === 'development',
     workflow: `personal-${platform}.yml`
   }
@@ -42,7 +67,9 @@ export function fromActions() {
     env.PERSONAL_RELEASE_PLATFORM,
     env.PERSONAL_RELEASE_CHANNEL,
     env.PERSONAL_RELEASE_VERSION,
-    env.GITHUB_SHA
+    env.GITHUB_SHA,
+    new Date(),
+    env.PERSONAL_MAC_PUBLICATION
   )
   if (
     env.GITHUB_REPOSITORY !== RELEASE_REPOSITORY ||

@@ -17,6 +17,12 @@ on:
         description: Numeric ID from the local signed Mac staging command
         type: string
         required: true
+      publication:
+        description: Daily release or the one-time direct download for development build 20261231.2
+        type: choice
+        options: [daily, manual-20261231-2]
+        default: daily
+        required: true
 
 permissions:
   contents: read
@@ -27,12 +33,16 @@ env:
   PERSONAL_RELEASE_CHANNEL: ${{ inputs.channel }}
   PERSONAL_RELEASE_VERSION: ${{ inputs.version }}
   PERSONAL_RELEASE_PLATFORM: mac
+  PERSONAL_MAC_PUBLICATION: ${{ inputs.publication }}
   DRAFT_ID: ${{ inputs.draft_id }}
 
 jobs:
   admit:
     if: >-
       github.repository == 'zhaowendao2005/orca' && github.run_attempt == 1 &&
+      (inputs.publication == 'daily' ||
+       (inputs.publication == 'manual-20261231-2' && inputs.channel == 'development' &&
+        inputs.version == '1.4.214-personal.20261231.2')) &&
       ((inputs.channel == 'development' && github.ref == 'refs/heads/personal/dev-main') ||
        (inputs.channel == 'stable' && github.ref == 'refs/heads/personal/stable'))
     runs-on: ubuntu-slim
