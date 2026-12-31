@@ -74,6 +74,47 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'policy', 'get'],
+    summary:
+      'Show effective prompt settings, their sources and the rules for the bot’s default agent',
+    usage: 'orca bot policy get [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
+    notes: [
+      'Without --bot, policy commands use the calling bot. Only the owner can request changes.'
+    ]
+  },
+  {
+    path: ['bot', 'policy', 'set'],
+    summary: 'Validate a local TOML file and replace the bot’s policy on its host',
+    usage: 'orca bot policy set [--bot <name>] --file <policy.toml> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'file'],
+    notes: [
+      'Start with schema = 1. Optional tables are overrides, core_rules, guides, worktree and sync. Changes affect instructions from the next turn.'
+    ]
+  },
+  {
+    path: ['bot', 'policy', 'patch'],
+    summary: 'Change one prompt setting in policy.toml',
+    usage: 'orca bot policy patch [--bot <name>] --key <section.field> --value <text> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'key', 'value'],
+    notes: [
+      'Use a JSON string array for core_rules.append or guides.append, true or false for worktree.fail_if_repo_missing, a positive integer for sync.budget_seconds, and plain text otherwise. Patch and single-key reset rewrite TOML formatting and comments.'
+    ]
+  },
+  {
+    path: ['bot', 'policy', 'reset'],
+    summary: 'Restore host defaults for one setting or the whole policy',
+    usage: 'orca bot policy reset [--bot <name>] [--key <section.field>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'key'],
+    destructive: true
+  },
+  {
+    path: ['bot', 'policy', 'diff'],
+    summary: 'Show only policy fields that differ from host defaults',
+    usage: 'orca bot policy diff [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot']
+  },
+  {
     path: ['bot', 'chats'],
     summary:
       "List a bot's chats: each one's id, title, last activity, and what it was last asked and said",

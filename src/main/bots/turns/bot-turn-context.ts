@@ -44,6 +44,8 @@ import { endBotTurnMemory } from '../soul-memory/bot-turn-end-memory'
 import type { BotAgent } from '#shared/bot-types'
 import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { ChatAppSource } from '#shared/connectors/chat-app-registry'
+import { readBotPolicy } from '../settings/bot-policy'
+import type { BotPolicy } from '#shared/bots/settings/bot-policy'
 import type { BotRulesOwner } from './bot-preamble'
 import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
@@ -130,6 +132,7 @@ export function createBotTurnContext(
     entry: Given,
     held: Held,
     plan: TurnPlan | null,
+    policy: BotPolicy | undefined,
     id?: string
   ) =>
     withBotRulesUpdate(
@@ -137,7 +140,8 @@ export function createBotTurnContext(
         entry.orcaRules,
         entry.botId,
         currentBot(entry.botId),
-        currentBotChatApps
+        currentBotChatApps,
+        policy
       ),
       held,
       plan,
@@ -165,13 +169,14 @@ export function createBotTurnContext(
     const recorded = given.get(sessionId) ?? stored
     const receiptVersion = record.version(stored.botId)
     const noteId = personTurn ? id : undefined
-    const [entry, files, topics, work, recent, unanswered] = await Promise.all([
+    const [entry, files, topics, work, recent, unanswered, policy] = await Promise.all([
       relinked(sessionId, stored),
       readBotTurnHomeFiles(fs, stored.folder),
       readTopics(stored.folder),
       personTurn ? workNote(sessionId, message).catch(() => null) : null,
       personTurn ? recentChats(stored.botId, sessionId).catch(() => null) : null,
-      turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null)
+      turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null),
+      readBotPolicy(fs, stored.folder)
     ])
     const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn)
     update(sessionId, home.atStart)
@@ -193,7 +198,7 @@ export function createBotTurnContext(
     const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
     const said = text.filter(Boolean)
     if (said.length === 0 && !unanswered && !(entry.recovery && home.contextKeys)) {
-      return withOrcaRules(sessionId, entry, held, null, id)
+      return withOrcaRules(sessionId, entry, held, null, policy, id)
     }
     const [soulNow] = home.updates
     const plan: TurnPlan = {
@@ -229,7 +234,7 @@ export function createBotTurnContext(
         })
       })
     }
-    return withOrcaRules(sessionId, entry, held, plan, id)
+    return withOrcaRules(sessionId, entry, held, plan, policy, id)
   }
   const chat: Omit<BotTurnContext, 'workerLaunched'> = {
     launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {
