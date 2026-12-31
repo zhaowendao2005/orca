@@ -150,11 +150,11 @@ export function downloadUpdate(): void {
   updater.downloadUpdate()
 }
 
-export function quitAndInstall(): QuitAndInstallAdmission {
+export function quitAndInstall(options?: { afterDownload?: boolean }): QuitAndInstallAdmission {
   if (personalDesktopUpdatesAreDisabled()) {
     return { accepted: false, reason: 'unsupported-install' }
   }
-  return updater.quitAndInstall('manual')
+  return updater.quitAndInstall(options?.afterDownload ? 'after-download' : 'manual')
 }
 
 export function getInstallReadiness(expectedVersion?: string): InstallReadiness {
